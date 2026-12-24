@@ -43,6 +43,12 @@ After the base boot is proven, adapt the Android 13 system toward:
 
 A launcher APK alone does not transform Android TV into a full tablet OS. System UI, framework overlays, input behavior and package compatibility need separate validation against the actual Android system image.
 
+## Automated validation
+
+The branch now has a GitHub Actions workflow at `.github/workflows/android13-kernel-ci.yml`. It checks out the pinned upstream v1.1 source, runs its host regression tests, and compiles the pinned PS4 Linux kernel. Its artifact is a kernel-validation output only: it is **not** a complete Android system, installable PKG, or proof that this console boots.
+
+The full PKG build still requires the exact external Android system image, initramfs, graphics binaries and bundled APK assets extracted from the verified upstream package. Those inputs are hash-pinned upstream; this project must not substitute guessed or unrelated binaries.
+
 ## Current milestone
 
 - [x] Lock the requested Android version and upstream release.
