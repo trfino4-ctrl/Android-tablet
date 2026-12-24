@@ -4,8 +4,9 @@
     "console_model": "PS4 Slim CUH-2016",
     "firmware": "11.50",
     "goldhen": true,
-    "southbridge": "unknown; must be identified from device logs",
-    "wifi_chip": "unknown; must be identified from device logs"
+    "southbridge": "Belize (user-reported)",
+    "southbridge_confirmation": "user report; verify against device diagnostics before kernel selection",
+    "wifi_chip": "unknown; identify from SDIO IDs in device logs"
   },
   "base": {
     "repository": "odiecay/android-tv-ps4",
@@ -24,8 +25,8 @@
     "firmware_11_50_in_b132_offsets": true,
     "confirmed_full_console_test": "CUH-1102A, firmware 13.52",
     "cuh_2016_confirmed_boot": false,
-    "slim_support": "built in, but exact unit and southbridge require validation",
-    "baikal_support": "experimental",
+    "reported_southbridge_path": "Belize",
+    "belize_slim_support": "included in upstream build; exact CUH-2016 / 11.50 boot still requires real-device validation",
     "google_device_certification": false
   },
   "tablet_target": {
@@ -36,7 +37,8 @@
     "google_play": "validate on-device; certification not guaranteed"
   },
   "release_gates": [
-    "identify southbridge and Wi-Fi chip",
+    "verify Belize from device diagnostics",
+    "identify Wi-Fi chip from SDIO IDs",
     "verify published PKG SHA-256",
     "boot unmodified Android 13 base on target console",
     "validate HDMI, storage, input, network, Bluetooth and audio",

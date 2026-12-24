@@ -1,6 +1,6 @@
 # APEX Android 13 for PS4 Slim
 
-**Target:** PS4 Slim CUH-2016 · GoldHEN 11.50 · Android 13 (API 33)
+**Target:** PS4 Slim CUH-2016 · GoldHEN 11.50 · reported Belize southbridge · Android 13 (API 33)
 
 This branch is ROM-first. The goal is to take the existing Android 13 PS4 distribution as the bootable base, validate it on the target console, and then adapt its interface toward a landscape tablet experience. This is not an Android emulator or a launcher-only replacement for the operating system.
 
@@ -18,15 +18,15 @@ The published package is the reference runtime, not a source tree that can be re
 
 ## Target hardware and known uncertainty
 
-The user's console is confirmed as **PS4 Slim CUH-2016 with GoldHEN 11.50**. The CUH-20xx family can contain either Belize or Baikal southbridge hardware; the model number alone does not identify which one is present.
+The user's console is **PS4 Slim CUH-2016 with GoldHEN 11.50**. The user reports a **Belize southbridge**; confirm this from device diagnostics before choosing the final hardware path. The Wi-Fi/Bluetooth chipset remains unknown until its SDIO IDs are read.
 
-The upstream b132 firmware list includes 11.50–11.52, but its only maintainer-confirmed full-console test is a fat CUH-1102A on firmware 13.52. Slim support is built in but not generally confirmed for this exact console. Baikal support is experimental. Therefore, do not claim this ROM boots on the user's unit until its southbridge is identified and an actual boot is reported.
+The upstream b132 firmware list includes 11.50–11.52 and the build includes a Belize path. However, its only maintainer-confirmed full-console test is a fat CUH-1102A on firmware 13.52. Belize Slim support is included/reported, but CUH-2016 / 11.50 has not been confirmed to boot. Do not claim success until an actual boot is reported.
 
 ## Project rules
 
 1. Keep Android **13** as the only target version.
 2. Preserve the upstream base and its exact runtime hashes.
-3. Identify the console southbridge and Wi-Fi chip from the upstream diagnostic logs before choosing a hardware path.
+3. Verify the reported Belize southbridge and identify the Wi-Fi chip from upstream diagnostic logs.
 4. First prove an unmodified b132 boot on CUH-2016 / 11.50. Only then change tablet UX.
 5. Keep a recoverable path back to the normal PS4 system; never repartition or format the console drive as part of this adaptation.
 6. Treat Google Play as un-certified: test Google sign-in and Play Store behavior on-device; do not promise every app or DRM service.
@@ -47,8 +47,9 @@ A launcher APK alone does not transform Android TV into a full tablet OS. System
 
 - [x] Lock the requested Android version and upstream release.
 - [x] Confirm target model and firmware from the user.
+- [x] Record user-reported Belize southbridge.
 - [x] Create a dedicated branch for CUH-2016 / 11.50.
-- [ ] Read the console's southbridge and Wi-Fi identifiers from diagnostic logs.
+- [ ] Verify Belize from device diagnostics and identify Wi-Fi chipset.
 - [ ] Verify the exact b132 PKG checksum on the downloaded file.
 - [ ] Test the unmodified Android 13 base on the target console.
 - [ ] Capture boot logs and confirm display, storage, input, networking and audio.
