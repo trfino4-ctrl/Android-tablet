@@ -59,7 +59,7 @@ jobs:
                   stub = 'void installer_ui_boot_status(const char*m,const char*d){assert(m&&d);draws++;if(strstr(m,"ntested")||strstr(d,"ntested"))untested_draws++;snprintf(last_message,sizeof(last_message),"%s",m);snprintf(last_detail,sizeof(last_detail),"%s",d);}'
                   if source.count(stub) != 1:
                       raise SystemExit("Pinned sender-stage fixture changed; refusing to patch an unknown test.")
-                  source = source.replace(stub, stub + '\\nvoid installer_ui_boot_error(const char*m,const char*d){installer_ui_boot_status(m,d);}')
+                  source = source.replace(stub, stub + chr(10) + 'void installer_ui_boot_error(const char*m,const char*d){installer_ui_boot_status(m,d);}')
                   test.write_text(source)
                   print("Applied test-only installer_ui_boot_error shim to pinned upstream fixture.", flush=True)
               print(f"==> {test}", flush=True)
