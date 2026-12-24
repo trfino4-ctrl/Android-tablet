@@ -155,6 +155,8 @@ jobs:
         run: |
           mkdir -p build/source-pkg
           curl -fL --retry 3 --retry-all-errors --connect-timeout 30 \
+            --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" \
+            --referer "https://www.mediafire.com/" \
             "$SOURCE_PKG_URL" -o build/source-pkg/Android-TV-for-PS4-1.1-b132.pkg
           test "$(stat -c '%s' build/source-pkg/Android-TV-for-PS4-1.1-b132.pkg)" = "$EXPECTED_PKG_SIZE"
           echo "$EXPECTED_PKG_SHA256  build/source-pkg/Android-TV-for-PS4-1.1-b132.pkg" | sha256sum -c -
