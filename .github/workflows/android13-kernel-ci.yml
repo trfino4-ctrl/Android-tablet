@@ -51,6 +51,17 @@ jobs:
                   print(f"DEFERRED (requires verified PKG-generated boot-inputs.h): {test}", flush=True)
                   deferred_count += 1
                   continue
+              if test.name == "test_sender_stage.py":
+                  # The pinned upstream host fixture includes boot-stage.c but omits
+                  # its UI error callback. Supply the callback as a test-only shim;
+                  # production source and the actual launcher remain unchanged.
+                  source = test.read_text()
+                  stub = 'void installer_ui_boot_status(const char*m,const char*d){assert(m&&d);draws++;if(strstr(m,"ntested")||strstr(d,"ntested"))untested_draws++;snprintf(last_message,sizeof(last_message),"%s",m);snprintf(last_detail,sizeof(last_detail),"%s",d);}'
+                  if source.count(stub) != 1:
+                      raise SystemExit("Pinned sender-stage fixture changed; refusing to patch an unknown test.")
+                  source = source.replace(stub, stub + '\\nvoid installer_ui_boot_error(const char*m,const char*d){installer_ui_boot_status(m,d);}')
+                  test.write_text(source)
+                  print("Applied test-only installer_ui_boot_error shim to pinned upstream fixture.", flush=True)
               print(f"==> {test}", flush=True)
               subprocess.run([sys.executable, str(test)], check=True)
               passed += 1
