@@ -1,0 +1,119 @@
+name: Rebuild Android 13 PS4 reference PKG
+
+on:
+  push:
+    branches:
+      - android13-cuh2016-1150
+    paths:
+      - ".github/workflows/android13-full-pkg.yml"
+      - "docs/**"
+  workflow_dispatch:
+    inputs:
+      source_pkg_url:
+        description: "Direct URL or MediaFire file page for the pinned upstream PKG"
+        required: true
+        default: "https://www.mediafire.com/file/5d0fd8diux8xvii/Android-TV-for-PS4-1.1-b132.pkg/file"
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild-reference-pkg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      SOURCE_PKG_URL: ${{ github.event.inputs.source_pkg_url || 'https://www.mediafire.com/file/5d0fd8diux8xvii/Android-TV-for-PS4-1.1-b132.pkg/file' }}
+      EXPECTED_PKG_SIZE: "3123380224"
+      EXPECTED_PKG_SHA256: "092b97255e12e6a6fbe4049b170c3a32acf0c9ecf2b6574c46deb48d8ae67286"
+      OO_PS4_TOOLCHAIN: ${{ github.workspace }}/toolchain/OpenOrbis/PS4Toolchain
+
+    steps:
+      - name: Check out target project
+        uses: actions/checkout@v4
+        with:
+          ref: android13-cuh2016-1150
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential clang-18 curl flex git libelf-dev libncurses-dev libssl-dev lld-18 make python3 python3-pil python3-venv squashfs-tools zstd
+          clang-18 --version
+          ld.lld-18 --version
+
+      - name: Download pinned OpenOrbis toolchain
+        run: |
+          mkdir -p toolchain
+          curl -fL --retry 3 --retry-all-errors \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -o toolchain-llvm-18.tar.gz
+          tar -tzf toolchain-llvm-18.tar.gz | head -40
+          tar -xzf toolchain-llvm-18.tar.gz -C toolchain
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-fself"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-gp4"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
+          echo "OO_PS4_TOOLCHAIN=$OO_PS4_TOOLCHAIN" >> "$GITHUB_ENV"
+          chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
+
+      - name: Download and verify the exact upstream Android 13 PKG
+        run: |
+          mkdir -p build/source-pkg
+          curl -fL --retry 3 --retry-all-errors --connect-timeout 30 \
+            "$SOURCE_PKG_URL" -o build/source-pkg/Android-TV-for-PS4-1.1-b132.pkg
+          actual_size=$(stat -c '%s' build/source-pkg/Android-TV-for-PS4-1.1-b132.pkg)
+          actual_sha=$(sha256sum build/source-pkg/Android-TV-for-PS4-1.1-b132.pkg | cut -d ' ' -f1)
+          echo "Downloaded bytes: $actual_size"
+          echo "Downloaded SHA256: $actual_sha"
+          test "$actual_size" = "$EXPECTED_PKG_SIZE"
+          test "$actual_sha" = "$EXPECTED_PKG_SHA256"
+
+      - name: Check out pinned launcher dependencies
+        run: |
+          mkdir -p build/deps
+          git clone https://github.com/sleirsgoevy/ps4-libjbc.git build/deps/libjbc
+          git -C build/deps/libjbc checkout --detach 4dd18714fa7af7e15813d6a11537b60bb8c6f79c
+          git clone https://github.com/Scene-Collective/ps4-payload-sdk.git build/deps/payload-sdk
+          git -C build/deps/payload-sdk checkout --detach b7326416c23ce14639e9180a24093bdc5eedb579
+
+      - name: Prepare reproducible launcher and payload inputs
+        run: |
+          python3 upstream/releases/release-1.0/prepare-build.py \
+            --sdk "$OO_PS4_TOOLCHAIN" \
+            --libjbc build/deps/libjbc \
+            --payload-sdk build/deps/payload-sdk \
+            --output build/prepared
+
+      - name: Extract the verified Android runtime assets
+        run: |
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_extract \
+            build/source-pkg/Android-TV-for-PS4-1.1-b132.pkg build/extracted
+          test -d build/extracted/uroot/assets
+          find build/extracted/uroot/assets -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort
+
+      - name: Rebuild and structurally validate the installable PKG
+        run: |
+          mkdir -p build/pkgtool-runtime-libraries
+          python3 upstream/releases/release-1.0/build-release.py \
+            --sdk "$OO_PS4_TOOLCHAIN" \
+            --template build/prepared/template \
+            --objects build/prepared/objects \
+            --runtime build/pkgtool-runtime-libraries \
+            --assets build/extracted/uroot/assets \
+            --probe-build build/prepared/payload \
+            --probe-linker upstream/releases/release-1.0/helpers/linker.x \
+            --build build/package \
+            --output build/dist
+          test -s build/dist/Android-TV-for-PS4.pkg
+          sha256sum build/dist/Android-TV-for-PS4.pkg | tee build/dist/SHA256SUMS
+          cat build/dist/validation.txt
+
+      - name: Upload rebuilt Android 13 PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: android13-ps4-reference-pkg
+          path: |
+            build/dist/Android-TV-for-PS4.pkg
+            build/dist/SHA256SUMS
+            build/dist/release.json
+            build/dist/validation.txt
+          if-no-files-found: error
+          retention-days: 7
