@@ -1,0 +1,50 @@
+name: Android tablet launcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "docs/**"
+      - ".github/workflows/android-launcher.yml"
+      - "README.md"
+  pull_request:
+    paths:
+      - "android/**"
+      - "docs/**"
+      - ".github/workflows/android-launcher.yml"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test launcher
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.12.1"
+      - name: Run unit tests
+        working-directory: android
+        run: gradle testDebugUnitTest
+      - name: Assemble debug APK
+        working-directory: android
+        run: gradle assembleDebug
+      - name: Upload launcher APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: APEX-Android-Tablet-Launcher-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
