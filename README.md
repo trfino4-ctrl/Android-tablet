@@ -1,69 +1,62 @@
-# APEX Android Tablet for PS4
+# APEX Android 13 for PS4 Slim
 
-A separate APEX project to adapt the Android 13 PS4 base into a landscape, controller/mouse/keyboard-friendly tablet-style Android experience.
+**Target:** PS4 Slim CUH-2016 · GoldHEN 11.50 · Android 13 (API 33)
 
-> **Current status: first tablet-shell source added.** The Android launcher APK has not yet been built or tested on a PS4. No tablet ROM or PS4 PKG has been produced.
+This branch is ROM-first. The goal is to take the existing Android 13 PS4 distribution as the bootable base, validate it on the target console, and then adapt its interface toward a landscape tablet experience. This is not an Android emulator or a launcher-only replacement for the operating system.
 
-## Project goals
+## Fixed base
 
-- Use [Android TV for PS4 v1.1](https://github.com/odiecay/android-tv-ps4/tree/v1.1) as the technical reference while keeping this repository independent.
-- Replace TV-oriented navigation with a modern landscape tablet interface.
-- Keep Android 13 (API 33) as the initial runtime target until the base image and hardware are verified.
-- Support APK sideloading and investigate Google Play Store + Google Play Services compatibility. Google certification is not assumed.
-- Show a clear **“Cihazınızla uyumlu değil”** state and suppress installation actions when a verified compatibility check fails.
-- Check ABI, Android API level, RAM, OpenGL ES, Vulkan, device features, and known runtime limitations.
-- Plan the tablet essentials: app drawer, settings, notifications, quick settings, file manager, browser, network, Bluetooth, audio, and input configuration.
-- Support DualShock 4, keyboard, and mouse. The PS4 has no built-in touchscreen, so touch-first interaction is not assumed.
+- Upstream project: [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4)
+- Release: **v1.1-b132**
+- Android: **13 / API 33**, based on BRTDTV Android TV x86
+- PS4 Linux kernel: **6.15.4**
+- Installer: `Android-TV-for-PS4-1.1-b132.pkg`
+- Published size: **3,123,380,224 bytes**
+- Published SHA-256: `092b97255e12e6a6fbe4049b170c3a32acf0c9ecf2b6574c46deb48d8ae67286`
 
-## Implemented first layer
+The published package is the reference runtime, not a source tree that can be rebuilt from scratch. The upstream build requires the exact external Android system image, initramfs, graphics libraries and bundled app assets extracted from the published package. Do not silently substitute other Android images or binaries.
 
-- android/: Kotlin + Jetpack Compose launcher project, Android 13 target, landscape HOME activity.
-- The launcher discovers installed apps through Android's launcher intent and opens them through the package manager.
-- Home, app drawer, network panel, Bluetooth panel, and system settings entry points are included.
-- Compatibility.kt: an independent compatibility evaluator for ABI, API, RAM, OpenGL ES, Vulkan, hardware features, and runtime verification.
-- .github/workflows/android-launcher.yml: builds the launcher APK and runs unit tests on GitHub Actions.
+## Target hardware and known uncertainty
 
-This is the **launcher layer only**. It does not replace Android's system UI, notification shade, Settings app, Play Store catalog, kernel, or boot chain. The compatibility evaluator is not yet connected to Google Play.
+The user's console is confirmed as **PS4 Slim CUH-2016 with GoldHEN 11.50**. The CUH-20xx family can contain either Belize or Baikal southbridge hardware; the model number alone does not identify which one is present.
 
-## Compatibility and release gates
+The upstream b132 firmware list includes 11.50–11.52, but its only maintainer-confirmed full-console test is a fat CUH-1102A on firmware 13.52. Slim support is built in but not generally confirmed for this exact console. Baikal support is experimental. Therefore, do not claim this ROM boots on the user's unit until its southbridge is identified and an actual boot is reported.
 
-Do not publish or recommend installing a PS4 system package until the following are tested on actual hardware:
+## Project rules
 
-1. Boot handoff and recovery path.
-2. Kernel and storage mounting.
-3. HDMI display, GPU acceleration, and graphics stability.
-4. Wi-Fi, Ethernet, Bluetooth, audio, controller, keyboard, and mouse.
-5. APK installation and application launch.
-6. Google sign-in and Play Store behavior, including device certification status.
-7. Reboot, shutdown, persistence, and upgrade behavior.
+1. Keep Android **13** as the only target version.
+2. Preserve the upstream base and its exact runtime hashes.
+3. Identify the console southbridge and Wi-Fi chip from the upstream diagnostic logs before choosing a hardware path.
+4. First prove an unmodified b132 boot on CUH-2016 / 11.50. Only then change tablet UX.
+5. Keep a recoverable path back to the normal PS4 system; never repartition or format the console drive as part of this adaptation.
+6. Treat Google Play as un-certified: test Google sign-in and Play Store behavior on-device; do not promise every app or DRM service.
+7. A successful CI build, PKG structure check, or checksum is not proof of a successful console boot.
 
-A successful APK build, PKG validation, or static test is **not** proof of a successful PS4 boot.
+## Tablet adaptation target
 
-## Upstream technical base
+After the base boot is proven, adapt the Android 13 system toward:
+- Landscape tablet home and app drawer.
+- DualShock 4, keyboard and mouse navigation (the PS4 has no built-in touchscreen).
+- Tablet-style settings, quick settings and notifications where the base permits.
+- APK sideloading and explicit app compatibility feedback.
+- Google Play Store and Play Services only to the extent the existing Android 13 base supports them.
 
-- Project: [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4)
-- Initial reference: [v1.1](https://github.com/odiecay/android-tv-ps4/tree/v1.1)
-- Upstream documentation describes Android TV 13 (API 33), PS4 Linux kernel 6.15.4, native x86/x86-64 app execution, and an ARM translation component. These remain upstream claims until verified against the exact runtime inputs used here.
-- The upstream build documentation says its repository is not a complete AOSP/BRTDTV build tree. Android system images, base initramfs, graphics binaries, and third-party APKs are external inputs.
-- The upstream repository states that it has no single project-wide license yet. This repository therefore does not copy its source code or binary assets; see the upstream audit document.
+A launcher APK alone does not transform Android TV into a full tablet OS. System UI, framework overlays, input behavior and package compatibility need separate validation against the actual Android system image.
 
-## Work plan
+## Current milestone
 
-- [x] Audit upstream source layout, license status, build inputs, and hardware test claims.
-- [x] Create an isolated tablet project layout without modifying upstream.
-- [x] Implement the first landscape launcher shell and controller-focusable navigation.
-- [x] Implement the first compatibility evaluator and host-side unit tests.
-- [x] Add an Android launcher CI workflow.
-- [ ] Verify the APK build and unit tests in GitHub Actions.
-- [ ] Validate the launcher on the PS4 Android runtime.
-- [ ] Integrate the compatibility model with app/catalog installation decisions.
-- [ ] Determine the exact system-image and boot-chain inputs needed for a tablet ROM/PKG.
-- [ ] Produce a PS4 test package only after the boot chain and hardware requirements are understood.
+- [x] Lock the requested Android version and upstream release.
+- [x] Confirm target model and firmware from the user.
+- [x] Create a dedicated branch for CUH-2016 / 11.50.
+- [ ] Read the console's southbridge and Wi-Fi identifiers from diagnostic logs.
+- [ ] Verify the exact b132 PKG checksum on the downloaded file.
+- [ ] Test the unmodified Android 13 base on the target console.
+- [ ] Capture boot logs and confirm display, storage, input, networking and audio.
+- [ ] Begin tablet system-interface adaptation only after the base boot succeeds.
 
-## Repository rules
+## References
 
-- Keep upstream attribution and do not imply that upstream code is relicensed.
-- Never commit Google account data, signing keys, private tokens, or personal device logs.
-- Record hashes and provenance for external binaries and runtime assets.
-- Keep generated packages and build artifacts separate from source.
-- Preserve the upstream Android TV project; this repository is a separate tablet adaptation.
+- [Upstream compatibility matrix](https://github.com/odiecay/android-tv-ps4/blob/main/docs/COMPATIBILITY.md)
+- [Upstream hardware support and southbridge identification](https://github.com/odiecay/android-tv-ps4/blob/main/docs/HARDWARE.md)
+- [Upstream build inputs and reproducibility limits](https://github.com/odiecay/android-tv-ps4/blob/main/docs/BUILD.md)
+- [Upstream v1.1 release](https://github.com/odiecay/android-tv-ps4/releases/tag/v1.1)

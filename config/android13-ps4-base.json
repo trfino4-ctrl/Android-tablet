@@ -1,11 +1,18 @@
 {
-  "project": "APEX Android Tablet for PS4",
+  "project": "APEX Android 13 for PS4 Slim",
+  "target": {
+    "console_model": "PS4 Slim CUH-2016",
+    "firmware": "11.50",
+    "goldhen": true,
+    "southbridge": "unknown; must be identified from device logs",
+    "wifi_chip": "unknown; must be identified from device logs"
+  },
   "base": {
     "repository": "odiecay/android-tv-ps4",
     "release": "v1.1-b132",
     "android_version": "13",
     "api_level": 33,
-    "distribution": "BRTDTV / TD Android TV x86",
+    "distribution": "BRTDTV Android TV x86",
     "kernel": "PS4 Linux 6.15.4",
     "package": {
       "filename": "Android-TV-for-PS4-1.1-b132.pkg",
@@ -13,29 +20,26 @@
       "sha256": "092b97255e12e6a6fbe4049b170c3a32acf0c9ecf2b6574c46deb48d8ae67286"
     }
   },
-  "target_console": {
-    "model": "PS4 Slim CUH-2016",
-    "southbridge": "unknown; must be read from upstream hardware.txt / launcher.log",
-    "firmware": "not yet reconfirmed for this build"
-  },
   "compatibility": {
-    "firmware_offsets_include_11_50_to_11_52": true,
-    "only_upstream_real_console_test_confirmed": "CUH-1102A, firmware 13.52",
-    "cuh_2016_status": "Linux startup reports exist; earlier internal-drive setup failures were addressed in b132, but the exact CUH-2016 unit still requires a fresh test",
+    "firmware_11_50_in_b132_offsets": true,
+    "confirmed_full_console_test": "CUH-1102A, firmware 13.52",
+    "cuh_2016_confirmed_boot": false,
+    "slim_support": "built in, but exact unit and southbridge require validation",
+    "baikal_support": "experimental",
     "google_device_certification": false
-  },
-  "build_constraints": {
-    "complete_android_distribution_source_in_upstream_repo": false,
-    "external_runtime_assets_required": true,
-    "external_assets_must_match_upstream_manifests": true,
-    "do_not_claim_ps4_boot_from_package_validation": true
   },
   "tablet_target": {
     "orientation": "landscape",
     "input": ["DualShock 4", "keyboard", "mouse"],
     "touchscreen_assumed": false,
-    "home_experience": "tablet launcher",
-    "app_installation": "APK sideloading",
-    "google_play": "investigate compatibility; certification not guaranteed"
-  }
+    "apk_sideloading": true,
+    "google_play": "validate on-device; certification not guaranteed"
+  },
+  "release_gates": [
+    "identify southbridge and Wi-Fi chip",
+    "verify published PKG SHA-256",
+    "boot unmodified Android 13 base on target console",
+    "validate HDMI, storage, input, network, Bluetooth and audio",
+    "only then adapt tablet System UI and launcher"
+  ]
 }
