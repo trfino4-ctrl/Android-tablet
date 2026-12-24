@@ -88,7 +88,7 @@ class TabletHomeActivity : ComponentActivity() {
                         openPanel(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_WIFI_SETTINGS)
                     },
                     onOpenBluetooth = {
-                        openPanel(Settings.Panel.ACTION_BLUETOOTH, Settings.ACTION_BLUETOOTH_SETTINGS)
+                        openPanel(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
                     },
                     onOpenSettings = { startActivity(Intent(Settings.ACTION_SETTINGS)) }
                 )
