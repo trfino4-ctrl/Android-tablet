@@ -71,7 +71,12 @@ jobs:
       - name: Fetch pinned PS4 Linux kernel
         run: |
           mkdir -p build/deps build/kernel
-          git clone https://github.com/sony-jaguar-devs/ps4-linux.git build/deps/ps4-linux
+          # The upstream owner endpoint currently rejects anonymous runner clones.
+          # This public fork contains the exact pinned upstream commit; verify the
+          # object before checkout so the mirror does not change the kernel source.
+          git clone --filter=blob:none --no-checkout https://github.com/Leosupergamer/ps4-linux.git build/deps/ps4-linux
+          git -C build/deps/ps4-linux fetch --depth=1 origin be8199c3c1617239c2b798663e86bc0dd22d2bdb
+          test "$(git -C build/deps/ps4-linux rev-parse FETCH_HEAD)" = "be8199c3c1617239c2b798663e86bc0dd22d2bdb"
           git -C build/deps/ps4-linux checkout --detach be8199c3c1617239c2b798663e86bc0dd22d2bdb
           git -C build/deps/ps4-linux apply "$GITHUB_WORKSPACE/upstream/releases/release-1.0/kernel/liverpool-primary-formats.patch"
           cp upstream/releases/release-1.0/kernel/config build/kernel/.config
