@@ -40,6 +40,11 @@ jobs:
           clang-18 --version
           ld.lld-18 --version
 
+      - name: Check out pinned Android TV for PS4 v1.1 source
+        run: |
+          git clone --depth 1 --branch v1.1 https://github.com/odiecay/android-tv-ps4.git upstream
+          git -C upstream rev-parse HEAD | tee upstream-source-commit.txt
+
       - name: Download pinned OpenOrbis toolchain
         run: |
           mkdir -p toolchain
