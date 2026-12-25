@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "product": "APEX Tablet for PS4",
+  "target": {
+    "console": "PS4 Slim CUH-2016",
+    "firmware": "11.50",
+    "homebrew_environment": "GoldHEN",
+    "os_architecture": "x86_64",
+    "android_distribution": "LineageOS 23.2 / Android 16",
+    "interface": "standard Android tablet UI; not Android TV"
+  },
+  "boot": {
+    "requires_internet": false,
+    "uses_browser": false,
+    "uses_qemu_wasm": false,
+    "kernel_asset": "boot/bzImage",
+    "initramfs_asset": "boot/initramfs.cpio.xz",
+    "system_asset": "system.sfs"
+  },
+  "persistent_install": {
+    "install_root": "/user/app/apex-tablet",
+    "immutable_payload_copy": "first_install_or_verified_update_only",
+    "per_file_sha256_manifest": "SHA256SUMS",
+    "userdata_file": "data.img",
+    "userdata_format": "ext4",
+    "userdata_logical_size_bytes": 34359738368,
+    "userdata_default_size_gib": 32,
+    "userdata_created": "first_successful_setup_only",
+    "userdata_reused_on_every_later_start": true,
+    "automatic_userdata_format_on_update": false,
+    "automatic_userdata_delete": false,
+    "ps4_partition_format_or_repartition": false
+  },
+  "package_assets": [
+    {
+      "path": "system.sfs",
+      "required": true,
+      "status": "not_built",
+      "description": "Non-TV LineageOS x86_64 system image with APEX Tablet HOME integration"
+    },
+    {
+      "path": "apex-tablet.apk",
+      "required": true,
+      "status": "ci_build_pending",
+      "description": "APEX Tablet Android launcher"
+    },
+    {
+      "path": "boot/bzImage",
+      "required": true,
+      "status": "kernel_ci_available_hardware_unverified",
+      "description": "PS4-specific x86_64 Linux kernel matching initramfs and modules"
+    },
+    {
+      "path": "boot/initramfs.cpio.xz",
+      "required": true,
+      "status": "not_integrated",
+      "description": "PS4 boot initramfs, storage mount, userdata bind mounts and Android start"
+    },
+    {
+      "path": "SHA256SUMS",
+      "required": true,
+      "status": "generated_during_package_build",
+      "description": "SHA-256 hashes for every package asset"
+    }
+  ],
+  "integration": {
+    "native_ps4_pkg_launcher": "not_implemented",
+    "goldhen_handoff": "not_integrated",
+    "openorbis_pkg_build": "not_started",
+    "non_tv_lineageos_system_image": "not_available",
+    "physical_ps4_boot_test": "not_performed"
+  },
+  "storage_scripts": {
+    "install_payload": "ps4-runtime/storage/install-payload.sh",
+    "ensure_userdata": "ps4-runtime/storage/ensure-userdata.sh",
+    "mount_userdata": "ps4-runtime/storage/mount-userdata.sh",
+    "unmount_userdata": "ps4-runtime/storage/unmount-userdata.sh",
+    "host_regression_tests": "ps4-runtime/storage/tests/test_offline_storage.py"
+  }
+}
