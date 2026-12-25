@@ -51,3 +51,18 @@ The upstream v0.1 loader source contains an 11.50/11.52 firmware-offset selectio
 - [v0.1 hardware status](https://github.com/odiecay/android-tv-ps4/blob/v0.1/releases/android16/STATUS.md)
 - [11.50 loader source entry](https://github.com/odiecay/android-tv-ps4/blob/v0.1/releases/release-1.0/loader-source/linux/magic.h)
 - [PS4 kernel source archive](https://github.com/odiecay/android-tv-ps4/releases/download/v0.1/linux-7.2.11-androidtv-ps4-v0.1.tar.xz)
+
+
+## APEX Tablet PS4 offline port
+
+The active offline-port work is on [`apex-ps4-offline`](https://github.com/trfino4-ctrl/Android-tablet/tree/apex-ps4-offline). It targets the PS4 Slim CUH-2016 / GoldHEN 11.50 and a standard, non-TV x86_64 LineageOS 23.2 / Android 16 interface.
+
+The first offline-storage layer is implemented under `ps4-runtime/storage/`:
+- Verified package payload files are staged once under `/user/app/apex-tablet`.
+- Android's writable data is a sparse ext4 `data.img` file (32 GiB logical capacity by default), created only on first setup.
+- Later starts reuse the same data image. Existing or damaged userdata is not automatically formatted, replaced or deleted.
+- Host regression tests cover first installation, repeated launch, interrupted setup and preservation of existing userdata.
+
+See [the offline port and current release gates](docs/APEX-PS4-OFFLINE.md).
+
+**This is not yet a ready-to-install PKG.** The non-TV LineageOS x86_64 system image, native PS4 launcher/payload wiring, matching kernel/initramfs integration, OpenOrbis PKG assembly and physical CUH-2016 / 11.50 boot test remain outstanding. Browser QEMU-WASM files are not treated as a native PS4 runtime.
