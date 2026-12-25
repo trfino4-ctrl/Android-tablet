@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "APEX Web LineageOS 20",
-  "short_name": "APEX Lineage 13",
-  "description": "Android 13 / LineageOS 20 için mobil tarayıcı çalışma alanı.",
+  "name": "APEX Web Android 15",
+  "short_name": "APEX Android 15",
+  "description": "Android 15 / LineageOS 22.2 ARM64 tarayıcı çalışma alanı.",
   "lang": "tr",
   "start_url": "./",
   "scope": "./",
