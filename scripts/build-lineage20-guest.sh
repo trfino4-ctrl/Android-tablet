@@ -78,18 +78,21 @@ source build/envsetup.sh
 export AB_OTA_UPDATER=false
 breakfast "$TARGET" user
 
-# Follow the LineageOS QEMU guide: build the installation image target alone.
-# Combining espimage-install and otapackage in one Ninja invocation can leave
-# the installer image waiting on an OTA zip edge that is not generated here.
-m -j"$JOBS" espimage-install
+# The ESP installer image consumes the flashable LineageOS package as an
+# input. Build that package first so Ninja sees the concrete ZIP prerequisite,
+# then build the ESP image in a second invocation.
+m -j"$JOBS" otapackage
+mapfile -t otas < <(find "out/target/product/$TARGET" -maxdepth 1 -type f -name "lineage-*-UNOFFICIAL-$TARGET.zip" -print)
+[ "${#otas[@]}" -gt 0 ] || { echo "ERROR: otapackage completed but produced no flashable ZIP." >&2; find "out/target/product/$TARGET" -maxdepth 1 -type f -printf '%f\\n' >&2; exit 10; }
 
+m -j"$JOBS" espimage-install
 mapfile -t images < <(find "out/target/product/$TARGET" -maxdepth 1 -type f -name "lineage-*-UNOFFICIAL-$TARGET.img" -print)
 [ "${#images[@]}" -gt 0 ] || { echo "ERROR: espimage-install produced no LineageOS ESP image." >&2; find "out/target/product/$TARGET" -maxdepth 1 -type f -printf '%f\\n' >&2; exit 4; }
 
-cp -f "${images[@]}" "$OUT/"
+cp -f "${otas[@]}" "${images[@]}" "$OUT/"
 (
   cd "$OUT"
-  sha256sum ./*.img > SHA256SUMS
+  sha256sum ./*.zip ./*.img > SHA256SUMS
   find . -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
 )
 echo "LineageOS 20 guest outputs staged at: $OUT"
