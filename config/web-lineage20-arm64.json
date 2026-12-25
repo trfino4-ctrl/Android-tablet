@@ -16,8 +16,16 @@
     "graphics": "Mesa-virgl-WebGL2",
     "persistence": "OPFS"
   },
+  "guest": {
+    "base": "LineageOS 20.0",
+    "virtual_board": "custom-android13-arm64-virt",
+    "official_lineage_virtio_arm64only_since": "22.0",
+    "custom_android13_virt_device_tree_required": true,
+    "boot_snapshot_required": true
+  },
   "status": {
     "runtime_source_pinned": true,
+    "android13_unkernel_recipe_added": false,
     "lineageos20_guest_image_built": false,
     "browser_boot_verified": false,
     "mobile_game_compatibility_verified": false
@@ -29,10 +37,21 @@
     "require_jspi": true,
     "require_cross_origin_isolation": true
   },
+  "compatibility": {
+    "initial_abi": [
+      "arm64-v8a"
+    ],
+    "arm32_translation": false,
+    "opengl_es_via_virgl": true,
+    "vulkan_translation": "not yet implemented",
+    "per_game_test_required": true,
+    "universal_game_compatibility_claimed": false
+  },
   "notes": [
     "This ARM64 browser product is separate from the PS4 x86_64 product.",
-    "The pinned upstream wasmdroid release currently contains LineageOS 22.2, 23.2 and 24 images, not LineageOS 20.",
+    "The pinned upstream wasmdroid release contains LineageOS 22.2, 23.2 and 24 images, not LineageOS 20.",
     "A dedicated Android 13 / LineageOS 20 ARM64 guest image and boot snapshot must be built before the Start button can be enabled.",
-    "Only ARM64 Android applications are in scope for the first compatibility pass; universal game compatibility is not guaranteed."
+    "The official LineageOS virtio_arm64only target first appears in LineageOS 22.0, so Android 13 needs a custom virtual-device integration.",
+    "Only ARM64 applications are in scope for the first compatibility pass; games requiring unsupported ABIs, Vulkan features, DRM or anti-cheat may not work."
   ]
 }
