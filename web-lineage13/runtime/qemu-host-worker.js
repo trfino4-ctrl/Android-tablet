@@ -149,10 +149,10 @@ async function boot(data) {
         true
       );
 
-      // FS_createLazyFile uses synchronous Range XHR. This initialization runs
-      // in this dedicated Worker (not on the UI thread), so the multi-GB qcow2
-      // disks stay on OPFS and are fetched in 1 MiB chunks as QEMU reads them.
-      module.FS_createLazyFile("/apex/guest", "vda.qcow2", data.vdaUrl, true, false);
+      // FS_createLazyFile uses synchronous Range XHR. Disk images stay on OPFS
+      // and are fetched in chunks as QEMU reads them. vda may be raw .img or qcow2.
+      const vdaFileName = data.vdaFileName === "vda.img" ? "vda.img" : "vda.qcow2";
+      module.FS_createLazyFile("/apex/guest", vdaFileName, data.vdaUrl, true, false);
       module.FS_createLazyFile("/apex/guest", "vdb.qcow2", data.vdbUrl, true, false);
       emitLog("Guest disks mounted as lazy byte-range files.");
     }
