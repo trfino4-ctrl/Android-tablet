@@ -1,0 +1,2 @@
+Trigger file for the free GitHub-hosted runner smoke test.
+This does not start a LineageOS source build.
