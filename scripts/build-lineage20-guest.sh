@@ -78,18 +78,20 @@ source build/envsetup.sh
 export AB_OTA_UPDATER=false
 breakfast "$TARGET" user
 
-m -j"$JOBS" vm-utm-zip otapackage
+# The virtio_* device target uses the ESP installation image target.
+# vm-utm-zip is not a valid Ninja target for this LineageOS branch.
+m -j"$JOBS" espimage-install otapackage
 
-mapfile -t bundles < <(find "out/target/product/$TARGET" -type f -name 'UTM-VM-*.zip' -print)
+mapfile -t images < <(find "out/target/product/$TARGET" -maxdepth 1 -type f -name "lineage-*-UNOFFICIAL-$TARGET.img" -print)
 mapfile -t otas < <(find "out/target/product/$TARGET" -maxdepth 1 -type f -name '*ota*.zip' -print)
-[ "${#bundles[@]}" -gt 0 ] || { echo "ERROR: vm-utm-zip produced no UTM bundle." >&2; exit 4; }
+[ "${#images[@]}" -gt 0 ] || { echo "ERROR: espimage-install produced no LineageOS ESP image." >&2; find "out/target/product/$TARGET" -maxdepth 1 -type f -printf '%f\n' >&2; exit 4; }
 [ "${#otas[@]}" -gt 0 ] || { echo "ERROR: otapackage produced no OTA package." >&2; exit 5; }
 
-cp -f "${bundles[@]}" "${otas[@]}" "$OUT/"
+cp -f "${images[@]}" "${otas[@]}" "$OUT/"
 (
   cd "$OUT"
   sha256sum ./*.zip > SHA256SUMS
   find . -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
 )
 echo "LineageOS 20 guest outputs staged at: $OUT"
-echo "NOTE: This is a QEMU/UTM guest build, not yet the final browser boot image."
+echo "NOTE: This is a QEMU/ESP guest image, not yet the final browser boot image."
