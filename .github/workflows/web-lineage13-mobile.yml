@@ -53,5 +53,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create apex-lineageos-22.2-arm64 lineageos-22.2-arm64.zip \
+            --repo trfino4-ctrl/Android-tablet \
             --title "APEX LineageOS 22.2 ARM64 image" \
             --notes "Mirrored from jqssun/android-lineage-qemu release v2025.10.11. Original image SHA-256: 2c25663c63f634f1cc2033ce41b14de87976652c59a1c2a786df9b3dac459f78. See upstream project and licensing terms before redistribution or modification."
