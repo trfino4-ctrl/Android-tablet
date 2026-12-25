@@ -18,9 +18,9 @@ const OPFS_DIRECTORY = "apex-lineage-22.2";
 const runtimeRoot = new URL("./runtime/", document.baseURI);
 let activeEngine = null;
 let preparedEngine = null;
-let activeQemuModule = null;
+let qemuHostWorker = null;
 let currentGuest = null;
-let nvramSaveTimer = null;
+
 
 function log(message) {
   const stamp = new Date().toLocaleTimeString("tr-TR", { hour12: false });
@@ -113,7 +113,6 @@ async function smokeTestEngine(engine) {
   const wasmUrl = new URL(engine.wasm, runtimeRoot);
   const workerUrl = new URL(engine.worker, runtimeRoot);
   const firmwareUrl = new URL(engine.firmware, runtimeRoot);
-
   await Promise.all([
     requireAsset(moduleUrl, "QEMU JavaScript"),
     requireAsset(wasmUrl, "QEMU WebAssembly"),
@@ -121,34 +120,33 @@ async function smokeTestEngine(engine) {
     requireAsset(firmwareUrl, "AArch64 UEFI firmware")
   ]);
 
-  const firmwareResponse = await fetch(firmwareUrl, { cache: "force-cache" });
-  if (!firmwareResponse.ok) throw new Error("UEFI firmware indirilemedi.");
-  const firmwareBytes = await firmwareResponse.arrayBuffer();
-  if (firmwareBytes.byteLength < 1024 * 1024) throw new Error("UEFI firmware boyutu beklenenden küçük.");
+  log("QEMU-WASM ayrı Worker içinde --version testiyle doğrulanıyor.");
+  const worker = new Worker(new URL("./runtime/qemu-host-worker.js", document.baseURI));
+  const result = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("QEMU smoke testi zaman aşımına uğradı.")), 90000);
+    worker.addEventListener("message", (event) => {
+      const data = event.data || {};
+      if (data.type === "LOG") log(data.message);
+      if (data.type === "SMOKE_OK") {
+        clearTimeout(timeout);
+        resolve(data.version);
+      }
+      if (data.type === "ERROR") {
+        clearTimeout(timeout);
+        reject(new Error(data.message));
+      }
+    });
+    worker.addEventListener("error", (event) => {
+      clearTimeout(timeout);
+      reject(new Error(event.message || "QEMU test Worker açılamadı."));
+    });
+    worker.postMessage({ type: "SMOKE_TEST", moduleUrl: moduleUrl.href });
+  }).finally(() => worker.terminate());
 
-  const factory = await moduleFactory(moduleUrl);
-  const smokeOutput = [];
-  log("QEMU-WASM başlatıcısı yükleniyor; pthread worker havuzu hazırlanıyor.");
-  const module = await factory({
-    canvas,
-    arguments: ["--version"],
-    print: (message) => { smokeOutput.push(String(message)); log(message); },
-    printErr: (message) => log("QEMU: " + message),
-    locateFile: (filename) => new URL(filename, moduleUrl).href,
-    onAbort: (reason) => log("QEMU abort: " + reason),
-    onExit: (code) => log("QEMU test süreci çıkış kodu: " + code)
-  });
-
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  const versionLine = smokeOutput.find((line) => /QEMU emulator version/i.test(line));
-  if (!versionLine) {
-    module.PThread?.terminateAllThreads?.();
-    throw new Error("QEMU modülü yüklendi ancak --version doğrulaması alınamadı.");
-  }
-  module.PThread?.terminateAllThreads?.();
-  log("Motor doğrulandı: " + versionLine);
-  return { moduleUrl, wasmUrl, workerUrl, firmwareUrl, firmwareBytes };
+  log("Motor doğrulandı: " + result);
+  return { moduleUrl, wasmUrl, workerUrl, firmwareUrl };
 }
+
 
 const crcTable = (() => {
   const table = new Uint32Array(256);
@@ -338,6 +336,7 @@ function qemuGuestArguments() {
     "-cpu", "max",
     "-smp", "2",
     "-m", "2048",
+    "-snapshot",
     "-drive", "if=pflash,unit=0,file=/apex/firmware/edk2-aarch64-code.fd,format=raw,readonly=on",
     "-drive", "if=pflash,unit=1,file=/apex/guest/efi_vars.fd,format=raw",
     "-device", "virtio-blk-pci,drive=vda,bootindex=0",
@@ -380,66 +379,80 @@ async function readLocalGuest(guest) {
   }
 }
 
-async function persistNvram() {
-  if (!activeQemuModule || !activeQemuModule.FS || !navigator.storage) return;
-  try {
-    const bytes = activeQemuModule.FS.readFile("/apex/guest/efi_vars.fd");
-    const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle(OPFS_DIRECTORY, { create: true });
-    const handle = await directory.getFileHandle("efi_vars.fd", { create: true });
-    const writer = await handle.createWritable();
-    await writer.write(bytes);
-    await writer.close();
-  } catch (error) {
-    log("EFI değişkenleri henüz kalıcılaştırılamadı: " + error.message);
-  }
+function persistNvram() {
+  if (!qemuHostWorker) return;
+  qemuHostWorker.postMessage({ type: "SAVE_NVRAM" });
 }
+
 
 async function bootGuest(engine, guest, prepared) {
   if (!guest.files || !guest.files.vda || !guest.files.vdb || !guest.files.efiVars) {
     throw new Error("LineageOS sistem/veri diskleri veya EFI değişken diski bulunamadı.");
   }
+  if (typeof canvas.transferControlToOffscreen !== "function") {
+    throw new Error("Bu tarayıcı OffscreenCanvas desteklemiyor; QEMU ana iş parçacığını kilitlemeden çalıştıramıyor.");
+  }
   const vdaUrl = new URL(guest.files.vda, runtimeRoot);
   const vdbUrl = new URL(guest.files.vdb, runtimeRoot);
   const efiVarsUrl = new URL(guest.files.efiVars, runtimeRoot);
-
   await Promise.all([
     requireAsset(vdaUrl, "LineageOS sistem diski"),
     requireAsset(vdbUrl, "LineageOS veri diski"),
     requireAsset(efiVarsUrl, "EFI değişken diski")
   ]);
-  const efiResponse = await fetch(efiVarsUrl, { cache: "no-store" });
-  if (!efiResponse.ok) throw new Error("EFI değişken diski okunamadı.");
-  const efiVarsBytes = await efiResponse.arrayBuffer();
 
-  const factory = await moduleFactory(prepared.moduleUrl);
+  const offscreen = canvas.transferControlToOffscreen();
+  qemuHostWorker = new Worker(new URL("./runtime/qemu-host-worker.js", document.baseURI));
+  qemuHostWorker.addEventListener("message", (event) => {
+    const data = event.data || {};
+    if (data.type === "LOG") log(data.message);
+    if (data.type === "NVRAM_SAVED") log("EFI değişkenleri OPFS'ye kaydedildi.");
+    if (data.type === "ERROR") {
+      log("QEMU Worker hatası: " + data.message);
+      setStage("guest", "bad");
+      setStatus("QEMU guest hatası", data.message, "bad");
+    }
+  });
+  qemuHostWorker.addEventListener("error", (event) => {
+    log("QEMU Worker: " + (event.message || "bilinmeyen hata"));
+    setStage("guest", "bad");
+    setStatus("QEMU Worker başlatılamadı", event.message || "bilinmeyen hata", "bad");
+  });
   placeholder.hidden = true;
-  log("LineageOS diskleri QEMU sanal dosya sistemine bağlanıyor.");
+  log("QEMU ayrı Worker içinde başlatılıyor; sanal diskler aralık istekleriyle okunacak.");
 
-  const qemuModule = await factory({
-    canvas,
-    arguments: guest.qemuArguments,
-    print: (message) => log(message),
-    printErr: (message) => log("QEMU: " + message),
-    locateFile: (filename) => new URL(filename, prepared.moduleUrl).href,
-    preRun: (module) => {
-      module.FS_createPath("/", "apex", true, true);
-      module.FS_createPath("/apex", "firmware", true, true);
-      module.FS_createPath("/apex", "guest", true, true);
-      module.FS_createDataFile("/apex/firmware", "edk2-aarch64-code.fd", new Uint8Array(prepared.firmwareBytes), true, false, true);
-      module.FS_createDataFile("/apex/guest", "efi_vars.fd", new Uint8Array(efiVarsBytes), true, true, true);
-      module.FS_createLazyFile("/apex/guest", "vda.qcow2", vdaUrl.href, true, false);
-      module.FS_createLazyFile("/apex/guest", "vdb.qcow2", vdbUrl.href, true, false);
-    },
-    onAbort: (reason) => log("QEMU abort: " + reason)
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("QEMU guest başlatma mesajı zaman aşımına uğradı.")), 120000);
+    const onMessage = (event) => {
+      const data = event.data || {};
+      if (data.type === "STARTED") {
+        clearTimeout(timeout);
+        qemuHostWorker.removeEventListener("message", onMessage);
+        resolve();
+      }
+      if (data.type === "ERROR") {
+        clearTimeout(timeout);
+        qemuHostWorker.removeEventListener("message", onMessage);
+        reject(new Error(data.message));
+      }
+    };
+    qemuHostWorker.addEventListener("message", onMessage);
+    qemuHostWorker.postMessage({
+      type: "BOOT",
+      moduleUrl: prepared.moduleUrl.href,
+      firmwareUrl: prepared.firmwareUrl.href,
+      vdaUrl: vdaUrl.href,
+      vdbUrl: vdbUrl.href,
+      efiVarsUrl: efiVarsUrl.href,
+      qemuArguments: guest.qemuArguments,
+      canvas: offscreen
+    }, [offscreen]);
   });
 
-  activeQemuModule = qemuModule;
-  if (nvramSaveTimer) clearInterval(nvramSaveTimer);
-  nvramSaveTimer = setInterval(persistNvram, 30000);
-  window.addEventListener("pagehide", () => { void persistNvram(); }, { once: true });
-  log("QEMU guest başlatıldı; LineageOS açılış çıktısı bekleniyor.");
+  window.addEventListener("pagehide", persistNvram, { once: true });
+  log("QEMU guest işlemi başlatıldı; Android açılış mesajları bekleniyor.");
 }
+
 
 async function showImageInstall() {
   installPanel.hidden = false;
@@ -460,7 +473,7 @@ async function startGuestFromStorage(guest) {
     statusChip.dataset.state = "ok";
     statusChip.textContent = "ÇALIŞIYOR";
     statusTitle.textContent = "QEMU guest çalışıyor";
-    bootMessage.textContent = "Sanal sistem başlatıldı; Android ana ekranı ayrıca doğrulanmalıdır.";
+    bootMessage.textContent = "QEMU ayrı Worker içinde çalışıyor. Disk yazımları bu oturum için geçici snapshot olarak tutulur; Android ana ekranı ayrıca doğrulanmalıdır.";
   } catch (error) {
     setStage("guest", "bad");
     setStatus("Android boot sırasında hata", error instanceof Error ? error.message : String(error), "bad");
