@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -eo pipefail
 
 # Builds the real Android 13 / LineageOS 20 ARM64 VirtIO guest.
 # Requires Linux x86_64, Java 11, and at least 300 GiB free disk.
@@ -71,6 +71,9 @@ test -f "device/virt/virtio-common/device-common.mk" || {
   exit 9
 }
 
+# Android's envsetup/build scripts intentionally inspect unset shell variables.
+# `nounset` (-u) breaks them (TOP, ZSH_VERSION, optional path variables).
+# Keep errexit/pipefail, but do not enable nounset for the Android build shell.
 source build/envsetup.sh
 export AB_OTA_UPDATER=false
 breakfast "$TARGET" user
