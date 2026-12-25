@@ -31,12 +31,37 @@ jobs:
         run: |
           test "$(git -C third_party/qemu-wasm rev-parse HEAD)" = "0ef7b4e2814b231705d8371dd7997f5b72e70baf"
           test "$(cat third_party/qemu-wasm/VERSION)" = "8.2.0"
+      - name: Patch obsolete zlib URL in the temporary builder recipe
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          dockerfile = Path("third_party/qemu-wasm/Dockerfile")
+          content = dockerfile.read_text()
+          old = "RUN curl -Ls https://zlib.net/zlib-$ZLIB_VERSION.tar.xz | tar xJC /zlib --strip-components=1"
+          new = (
+              'RUN curl -fL https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/'
+              'zlib-${ZLIB_VERSION}.tar.gz -o /tmp/zlib.tar.gz && '
+              'echo "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23  /tmp/zlib.tar.gz" | '
+              'sha256sum -c - && tar xzf /tmp/zlib.tar.gz -C /zlib --strip-components=1'
+          )
+          if old not in content:
+              raise SystemExit("Expected upstream zlib download line was not found; refusing an unsafe patch.")
+          dockerfile.write_text(content.replace(old, new))
+          PY
       - name: Build Emscripten toolchain image
         run: docker build -t apex-qemu-wasm-builder third_party/qemu-wasm
       - name: Compile AArch64 QEMU for WebAssembly
         run: |
-          docker run -d --name apex-qemu-wasm-builder             -v "$GITHUB_WORKSPACE/third_party/qemu-wasm:/qemu:ro"             -v "$GITHUB_WORKSPACE:/apex"             apex-qemu-wasm-builder
-          docker exec             -e QEMU_SOURCE_DIR=/qemu             -e APEX_OUTPUT_DIR=/apex/dist/engine             -e BUILD_JOBS=2             apex-qemu-wasm-builder             bash /apex/scripts/build-qemu-wasm-arm64.sh
+          docker run -d --name apex-qemu-wasm-builder \
+            -v "$GITHUB_WORKSPACE/third_party/qemu-wasm:/qemu:ro" \
+            -v "$GITHUB_WORKSPACE:/apex" \
+            apex-qemu-wasm-builder
+          docker exec \
+            -e QEMU_SOURCE_DIR=/qemu \
+            -e APEX_OUTPUT_DIR=/apex/dist/engine \
+            -e BUILD_JOBS=2 \
+            apex-qemu-wasm-builder \
+            bash /apex/scripts/build-qemu-wasm-arm64.sh
           test -s dist/engine/qemu-system-aarch64.js
           test -s dist/engine/qemu-system-aarch64.wasm
           test -s dist/engine/QEMU-COPYING
