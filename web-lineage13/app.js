@@ -257,8 +257,10 @@ async function locateZipEntries(file) {
     const normalized = name.replace(/\\/g, "/");
     const basename = normalized.split("/").filter(Boolean).pop() || "";
     // UTM archives may add wrapper folders; identify disk files by exact basename.
-    if (/^vda\.qcow2$/i.test(basename)) {
-      found.vda = { name, method, crc, compressedSize, uncompressedSize, localOffset };
+    if (/^vda\.img$/i.test(basename)) {
+      found.vda = { name, method, crc, compressedSize, uncompressedSize, localOffset, format: "raw", outputName: "vda.img" };
+    } else if (/^vda\.qcow2$/i.test(basename)) {
+      found.vda = { name, method, crc, compressedSize, uncompressedSize, localOffset, format: "qcow2", outputName: "vda.qcow2" };
     } else if (/^vdb\.qcow2$/i.test(basename)) {
       found.vdb = { name, method, crc, compressedSize, uncompressedSize, localOffset };
     } else if (/^efi_vars\.fd$/i.test(basename)) {
@@ -341,14 +343,14 @@ async function installGuestArchive(file) {
   setStatus("LineageOS arşivi çıkarılıyor", "Sanal diskler cihazın özel tarayıcı depolamasına akış halinde yazılıyor.");
   log("ZIP arşivi bulundu: vda, vdb ve EFI NVRAM dosyaları çıkarılıyor.");
 
-  await extractZipEntry(file, directoryEntries.vda, directory, "vda.qcow2", "Sistem diski");
+  await extractZipEntry(file, directoryEntries.vda, directory, directoryEntries.vda.outputName, "Sistem diski");
   await extractZipEntry(file, directoryEntries.vdb, directory, "vdb.qcow2", "Veri diski");
   await extractZipEntry(file, directoryEntries.efiVars, directory, "efi_vars.fd", "EFI ayarları");
   log("LineageOS sanal diskleri hazır. ZIP kaynak dosyası APEX tarafından saklanmadı.");
   installStatus("Diskler hazır; Android otomatik başlatılıyor.");
 }
 
-function qemuGuestArguments() {
+function qemuGuestArguments(vdaFileName = "vda.qcow2", vdaFormat = "qcow2") {
   return [
     "-machine", "virt,gic-version=max",
     "-cpu", "max",
@@ -357,7 +359,7 @@ function qemuGuestArguments() {
     "-drive", "if=pflash,unit=0,file=/apex/firmware/edk2-aarch64-code.fd,format=raw,readonly=on",
     "-drive", "if=pflash,unit=1,file=/apex/guest/efi_vars.fd,format=raw",
     "-device", "virtio-blk-pci,drive=vda,bootindex=0",
-    "-drive", "file=/apex/guest/vda.qcow2,if=none,id=vda,format=qcow2,discard=unmap,detect-zeroes=unmap,snapshot=on",
+    "-drive", "file=/apex/guest/" + vdaFileName + ",if=none,id=vda,format=" + vdaFormat + ",discard=unmap,detect-zeroes=unmap,snapshot=on",
     "-device", "virtio-blk-pci,drive=vdb,bootindex=1",
     "-drive", "file=/apex/guest/vdb.qcow2,if=none,id=vdb,format=qcow2,discard=unmap,detect-zeroes=unmap,snapshot=on",
     "-device", "virtio-gpu-pci",
@@ -378,17 +380,26 @@ async function readLocalGuest(guest) {
   try {
     const root = await navigator.storage.getDirectory();
     const directory = await root.getDirectoryHandle(OPFS_DIRECTORY);
-    const [vda, vdb, efiVars] = await Promise.all([
-      directory.getFileHandle("vda.qcow2").then((h) => h.getFile()),
+    let vdaFileName = "vda.img";
+    let vda;
+    try {
+      vda = await directory.getFileHandle(vdaFileName).then((h) => h.getFile());
+    } catch {
+      vdaFileName = "vda.qcow2";
+      vda = await directory.getFileHandle(vdaFileName).then((h) => h.getFile());
+    }
+    const [vdb, efiVars] = await Promise.all([
       directory.getFileHandle("vdb.qcow2").then((h) => h.getFile()),
       directory.getFileHandle("efi_vars.fd").then((h) => h.getFile())
     ]);
     if (!vda.size || !vdb.size || !efiVars.size) return null;
+    const vdaFormat = vdaFileName.endsWith(".img") ? "raw" : "qcow2";
     return {
       ...guest,
       status: "ready",
-      files: { vda: "./guest/vda.qcow2", vdb: "./guest/vdb.qcow2", efiVars: "./guest/efi_vars.fd" },
-      qemuArguments: qemuGuestArguments(),
+      files: { vda: "./guest/" + vdaFileName, vdb: "./guest/vdb.qcow2", efiVars: "./guest/efi_vars.fd" },
+      vdaFileName,
+      qemuArguments: qemuGuestArguments(vdaFileName, vdaFormat),
       bootVerified: false
     };
   } catch {
@@ -466,6 +477,7 @@ async function bootGuest(engine, guest, prepared) {
       moduleUrl: prepared.moduleUrl.href,
       firmwareUrl: prepared.firmwareUrl.href,
       vdaUrl: vdaUrl.href,
+      vdaFileName: guest.vdaFileName || "vda.qcow2",
       vdbUrl: vdbUrl.href,
       efiVarsUrl: efiVarsUrl.href,
       qemuArguments: guest.qemuArguments,
