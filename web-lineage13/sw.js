@@ -1,4 +1,4 @@
-const CACHE_NAME = "apex-lineageos-22-2-shell-v2";
+const CACHE_NAME = "apex-lineageos-22-2-shell-v3";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -8,6 +8,48 @@ const SHELL_FILES = [
   "./runtime/engine-manifest.json",
   "./runtime/guest-image-manifest.json"
 ];
+const OPFS_DIRECTORY = "apex-lineage-22.2";
+
+async function serveGuestAsset(request, url) {
+  const filename = url.pathname.endsWith("/vda.qcow2") ? "vda.qcow2"
+    : url.pathname.endsWith("/vdb.qcow2") ? "vdb.qcow2"
+    : url.pathname.endsWith("/efi_vars.fd") ? "efi_vars.fd" : null;
+  if (!filename) return null;
+
+  const root = await self.navigator.storage.getDirectory();
+  const directory = await root.getDirectoryHandle(OPFS_DIRECTORY);
+  const handle = await directory.getFileHandle(filename);
+  const file = await handle.getFile();
+  const headers = new Headers({
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/octet-stream",
+    "Content-Length": String(file.size),
+    "Last-Modified": new Date(file.lastModified).toUTCString()
+  });
+
+  if (request.method === "HEAD") return new Response(null, { status: 200, headers });
+  const range = request.headers.get("Range");
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    if (!match) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + file.size } });
+    let start = match[1] ? Number(match[1]) : 0;
+    let end = match[2] ? Number(match[2]) : file.size - 1;
+    if (!match[1] && match[2]) {
+      const suffix = Number(match[2]);
+      start = Math.max(0, file.size - suffix);
+      end = file.size - 1;
+    }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= file.size || end < start) {
+      return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + file.size } });
+    }
+    end = Math.min(end, file.size - 1);
+    headers.set("Content-Length", String(end - start + 1));
+    headers.set("Content-Range", "bytes " + start + "-" + end + "/" + file.size);
+    return new Response(file.slice(start, end + 1), { status: 206, headers });
+  }
+  return new Response(file, { status: 200, headers });
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)));
@@ -25,6 +67,18 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if ((request.method === "GET" || request.method === "HEAD") && url.pathname.includes("/runtime/guest/")) {
+    event.respondWith(
+      serveGuestAsset(request, url).then((response) => response || fetch(request)).catch(() =>
+        new Response("APEX guest disk is not installed.", { status: 404, headers: { "Content-Type": "text/plain" } })
+      )
+    );
+    return;
+  }
+
+  if (request.method !== "GET") return;
   event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
 });
