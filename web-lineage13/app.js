@@ -13,14 +13,14 @@ const lines = [];
 
 function log(message) {
   const stamp = new Date().toLocaleTimeString("tr-TR", { hour12: false });
-  lines.push(\`[${stamp}] ${String(message)}\`);
+  lines.push(`[${stamp}] ${String(message)}`);
   if (lines.length > 50) lines.shift();
-  logNode.textContent = lines.join("\\n");
-  logCount.textContent = \`${lines.length} satır\`;
+  logNode.textContent = lines.join("\n");
+  logCount.textContent = `${lines.length} satır`;
 }
 
 function setStage(name, state) {
-  const element = document.querySelector(\`[data-stage="${name}"]\`);
+  const element = document.querySelector(`[data-stage="${name}"]`);
   if (element) element.dataset.state = state;
   const index = stages.indexOf(name);
   const segments = document.querySelectorAll(".track-segment");
@@ -60,13 +60,13 @@ const runtimeRoot = new URL("./runtime/", document.baseURI);
 
 async function readJson(path) {
   const response = await fetch(new URL(path, runtimeRoot), { cache: "no-store" });
-  if (!response.ok) throw new Error(\`${path} HTTP ${response.status}\`);
+  if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
   return response.json();
 }
 
 async function requireAsset(url, label) {
   const response = await fetch(url, { method: "HEAD", cache: "no-store" });
-  if (!response.ok) throw new Error(\`${label} bulunamadı (HTTP ${response.status}).\`);
+  if (!response.ok) throw new Error(`${label} bulunamadı (HTTP ${response.status}).`);
   return url;
 }
 
@@ -104,10 +104,10 @@ async function smokeTestEngine(engine) {
     canvas,
     arguments: ["--version"],
     print: (message) => { smokeOutput.push(String(message)); log(message); },
-    printErr: (message) => log(\`QEMU: ${message}\`),
+    printErr: (message) => log(`QEMU: ${message}`),
     locateFile: (filename) => new URL(filename, moduleUrl).href,
-    onAbort: (reason) => log(\`QEMU abort: ${reason}\`),
-    onExit: (code) => log(\`QEMU test süreci çıkış kodu: ${code}\`)
+    onAbort: (reason) => log(`QEMU abort: ${reason}`),
+    onExit: (code) => log(`QEMU test süreci çıkış kodu: ${code}`)
   });
 
   await new Promise((resolve) => setTimeout(resolve, 250));
@@ -117,7 +117,7 @@ async function smokeTestEngine(engine) {
     throw new Error("QEMU modülü yüklendi ancak --version doğrulaması alınamadı.");
   }
   module.PThread?.terminateAllThreads?.();
-  log(\`Motor doğrulandı: ${versionLine}\`);
+  log(`Motor doğrulandı: ${versionLine}`);
   return { moduleUrl, wasmUrl, workerUrl, firmwareUrl, firmwareBytes };
 }
 
@@ -140,7 +140,7 @@ async function bootGuest(engine, guest, prepared) {
     canvas,
     arguments: guest.qemuArguments,
     print: (message) => log(message),
-    printErr: (message) => log(\`QEMU: ${message}\`),
+    printErr: (message) => log(`QEMU: ${message}`),
     locateFile: (filename) => new URL(filename, prepared.moduleUrl).href,
     preRun: (module) => {
       module.FS_createPath("/", "apex", true, true);
@@ -157,7 +157,7 @@ async function bootGuest(engine, guest, prepared) {
       module.FS_createLazyFile("/apex/guest", "vda.qcow2", vdaUrl.href, true, false);
       module.FS_createLazyFile("/apex/guest", "vdb.qcow2", vdbUrl.href, true, false);
     },
-    onAbort: (reason) => log(\`QEMU abort: ${reason}\`)
+    onAbort: (reason) => log(`QEMU abort: ${reason}`)
   });
 
   log("QEMU başlatıldı; LineageOS açılış çıktısı bekleniyor.");
@@ -171,12 +171,12 @@ async function autoBoot() {
   const browser = inspectBrowser();
   const required = ["secure", "wasm", "worker", "sharedMemory", "isolated", "canvas2d"];
   const missing = required.filter((key) => !browser[key]);
-  log(\`Tarayıcı: ${JSON.stringify(browser)}\`);
+  log(`Tarayıcı: ${JSON.stringify(browser)}`);
 
   if (missing.length) {
     setStage("browser", "bad");
-    setStatus("Tarayıcı hazır değil", \`Eksik özellikler: ${missing.join(", ")}. QEMU-WASM için HTTPS ve COOP/COEP izolasyonu gerekiyor.\`, "bad");
-    log(\`Gerekli tarayıcı özellikleri eksik: ${missing.join(", ")}\`);
+    setStatus("Tarayıcı hazır değil", `Eksik özellikler: ${missing.join(", ")}. QEMU-WASM için HTTPS ve COOP/COEP izolasyonu gerekiyor.`, "bad");
+    log(`Gerekli tarayıcı özellikleri eksik: ${missing.join(", ")}`);
     return;
   }
 
@@ -198,8 +198,8 @@ async function autoBoot() {
 
   if (engine.status !== "compiled") {
     setStage("engine", "bad");
-    setStatus("QEMU-WASM derlemesi bekleniyor", \`Motorun derleme durumu: ${engine.status}. Otomatik Android açılışı bu aşamada başlatılmadı.\`, "bad");
-    log(\`Motor durumu: ${engine.status}\`);
+    setStatus("QEMU-WASM derlemesi bekleniyor", `Motorun derleme durumu: ${engine.status}. Otomatik Android açılışı bu aşamada başlatılmadı.`, "bad");
+    log(`Motor durumu: ${engine.status}`);
     return;
   }
 
@@ -219,7 +219,7 @@ async function autoBoot() {
   if (guest.status !== "ready") {
     setStage("image", "bad");
     setStatus("QEMU motoru hazır · LineageOS diski bekleniyor", "QEMU-WASM ve AArch64 UEFI firmware doğrulandı. Android 15 arşivi henüz vda.qcow2 / vdb.qcow2 disklerine çıkarılıp APEX'e bağlanmadı; bu yüzden misafir sistemi başlatmıyoruz.", "bad");
-    log(\`LineageOS imajı: ${guest.source} / ${guest.release} · ${guest.status}\`);
+    log(`LineageOS imajı: ${guest.source} / ${guest.release} · ${guest.status}`);
     log("Motorun --version testi başarılı; gerçek Android boot henüz doğrulanmadı.");
     return;
   }
