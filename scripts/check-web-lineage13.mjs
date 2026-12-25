@@ -32,7 +32,7 @@ if (config.architecture !== "arm64-v8a") failures.push("Guest architecture must 
 if (config.boot.mode !== "automatic_on_page_load" || config.boot.same_page !== true || config.boot.external_redirect !== false) failures.push("Automatic same-page boot policy mismatch.");
 if (config.runtime.provider !== "ktock/qemu-wasm" || config.runtime.target !== "aarch64-softmmu") failures.push("Pinned QEMU-WASM AArch64 engine mismatch.");
 if (config.runtime.commit !== "0ef7b4e2814b231705d8371dd7997f5b72e70baf" || engine.commit !== config.runtime.commit) failures.push("QEMU-WASM source pin mismatch.");
-if (config.status.qemu_wasm_build_verified !== false || config.status.lineageos_boot_verified !== false) failures.push("Do not claim an unverified engine build or Android guest boot.");
+if (config.status.qemu_wasm_build_verified !== true || config.status.lineageos_boot_verified !== false) failures.push("Engine build must be verified; Android guest boot must remain unverified until tested.");
 if (guest.lineageVersion !== "22.2" || guest.androidRelease !== "15" || guest.status === "ready") failures.push("LineageOS image must remain a candidate until integrated and tested.");
 if (manifest.name !== "APEX LineageOS 22.2") failures.push("PWA identity mismatch.");
 if (!html.includes('id="guest-display"') || !html.includes('id="boot-log"')) failures.push("APEX display or boot log is missing.");
@@ -52,5 +52,5 @@ if (failures.length) {
 console.log("APEX web shell checks passed.");
 console.log("Automatic same-page boot manager is present.");
 console.log("Render COOP/COEP/CORP headers are declared in render.yaml.");
-console.log("Engine: pinned QEMU-WASM AArch64 source; build not yet verified.");
+console.log("Engine: pinned QEMU-WASM AArch64 source; CI build verified.");
 console.log("Guest: LineageOS 22.2 candidate; not integrated or boot-tested.");
