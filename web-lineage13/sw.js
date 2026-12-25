@@ -4,6 +4,7 @@ const SHELL_FILES = [
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./runtime/qemu-host-worker.js",
   "./manifest.webmanifest",
   "./runtime/engine-manifest.json",
   "./runtime/guest-image-manifest.json"
