@@ -78,14 +78,13 @@ source build/envsetup.sh
 export AB_OTA_UPDATER=false
 breakfast "$TARGET" user
 
-# The virtio_* device target uses the ESP installation image target.
-# vm-utm-zip is not a valid Ninja target for this LineageOS branch.
-m -j"$JOBS" espimage-install otapackage
+# Follow the LineageOS QEMU guide: build the installation image target alone.
+# Combining espimage-install and otapackage in one Ninja invocation can leave
+# the installer image waiting on an OTA zip edge that is not generated here.
+m -j"$JOBS" espimage-install
 
 mapfile -t images < <(find "out/target/product/$TARGET" -maxdepth 1 -type f -name "lineage-*-UNOFFICIAL-$TARGET.img" -print)
-mapfile -t otas < <(find "out/target/product/$TARGET" -maxdepth 1 -type f -name '*ota*.zip' -print)
-[ "${#images[@]}" -gt 0 ] || { echo "ERROR: espimage-install produced no LineageOS ESP image." >&2; find "out/target/product/$TARGET" -maxdepth 1 -type f -printf '%f\n' >&2; exit 4; }
-[ "${#otas[@]}" -gt 0 ] || { echo "ERROR: otapackage produced no OTA package." >&2; exit 5; }
+[ "${#images[@]}" -gt 0 ] || { echo "ERROR: espimage-install produced no LineageOS ESP image." >&2; find "out/target/product/$TARGET" -maxdepth 1 -type f -printf '%f\\n' >&2; exit 4; }
 
 cp -f "${images[@]}" "${otas[@]}" "$OUT/"
 (
