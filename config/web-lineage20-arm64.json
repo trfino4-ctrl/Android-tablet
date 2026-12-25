@@ -35,7 +35,7 @@
   },
   "status": {
     "qemu_source_pinned": true,
-    "qemu_wasm_build_verified": false,
+    "qemu_wasm_build_verified": true,
     "apex_self_hosted_runtime": false,
     "native_display_verified": false,
     "guest_image_integrated": false,
