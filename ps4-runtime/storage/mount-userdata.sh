@@ -6,7 +6,7 @@ ROOT=${APEX_INSTALL_ROOT:-/user/app/apex-tablet}
 MOUNT_POINT=${APEX_USERDATA_MOUNT:-/mnt/apex-userdata}
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-APEX_STORAGE_MOUNTED=1 "$SCRIPT_DIR/ensure-userdata.sh"
+"$SCRIPT_DIR/ensure-userdata.sh"
 DATA="$ROOT/data.img"
 [ -s "$DATA" ] || fail "Persistent userdata image is missing."
 
