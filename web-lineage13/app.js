@@ -218,6 +218,7 @@ async function locateZipEntries(file) {
   const view = new DataView(centralBuffer);
   const decoder = new TextDecoder("utf-8");
   const found = {};
+  const diskCandidates = [];
   let offset = 0;
 
   for (let i = 0; i < entryCount && offset + 46 <= view.byteLength; i++) {
@@ -255,7 +256,8 @@ async function locateZipEntries(file) {
     }
 
     const normalized = name.replace(/\\/g, "/");
-    const basename = normalized.split("/").filter(Boolean).pop() || "";
+    const basename = (normalized.replace(/\\0/g, "").split("/").filter(Boolean).pop() || "").trim();
+    if (/vda|vdb|efi|\\.(img|qcow2)$/i.test(basename)) diskCandidates.push(basename);
     // UTM archives may add wrapper folders; identify disk files by exact basename.
     if (/^vda\.img$/i.test(basename)) {
       found.vda = { name, method, crc, compressedSize, uncompressedSize, localOffset, format: "raw", outputName: "vda.img" };
@@ -270,7 +272,7 @@ async function locateZipEntries(file) {
   }
 
   const missing = ["vda", "vdb", "efiVars"].filter((key) => !found[key]);
-  if (missing.length) throw new Error("LineageOS ZIP içinde gerekli dosyalar eksik: " + missing.join(", "));
+  if (missing.length) throw new Error("LineageOS ZIP içinde gerekli dosyalar eksik: " + missing.join(", ") + ". ZIP içindeki disk benzeri adlar: " + (diskCandidates.slice(0, 30).join(", ") || "(hiç bulunamadı)") + ". Kayıt: " + entryCount + ", okunan merkez dizin: " + offset + "/" + view.byteLength + " bayt.");
   return found;
 }
 
