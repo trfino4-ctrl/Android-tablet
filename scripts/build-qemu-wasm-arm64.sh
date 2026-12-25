@@ -102,6 +102,19 @@ PY
 cp /build/qemu-system-aarch64 "${APEX_OUTPUT_DIR}/qemu-system-aarch64.js"
 cp /build/qemu-system-aarch64.wasm "${APEX_OUTPUT_DIR}/qemu-system-aarch64.wasm"
 cp /build/qemu-system-aarch64.worker.js "${APEX_OUTPUT_DIR}/qemu-system-aarch64.worker.js"
+
+# Emscripten emits an extensionless dynamic import for the pthread module.
+# Static hosts such as Render require the real .js asset path (and MIME type).
+python3 - <<'PYWORKER'
+from pathlib import Path
+p = Path("${APEX_OUTPUT_DIR}/qemu-system-aarch64.worker.js")
+s = p.read_text()
+old = "import('./qemu-system-aarch64')"
+new = "import('./qemu-system-aarch64.js')"
+if old not in s:
+    raise SystemExit("Expected extensionless pthread module import was not found")
+p.write_text(s.replace(old, new, 1))
+PYWORKER
 cp "${QEMU_SOURCE_DIR}/COPYING" "${APEX_OUTPUT_DIR}/QEMU-COPYING"
 cp "${QEMU_SOURCE_DIR}/LICENSE" "${APEX_OUTPUT_DIR}/QEMU-LICENSE"
 cp "${QEMU_SOURCE_DIR}/pc-bios/edk2-licenses.txt" "${APEX_OUTPUT_DIR}/firmware/EDK2-LICENSES.txt"
