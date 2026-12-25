@@ -654,7 +654,7 @@ async function installSelectedGuestArchive(file) {
     installStatus("QEMU motoru henüz hazır değil. Sayfayı yenileyip tekrar deneyin.");
     return;
   }
-  if (!/\\.zip$/i.test(file.name)) {
+  if (!/\.zip$/i.test(file.name)) {
     installStatus("Lütfen geçerli bir .zip arşivi seçin.");
     return;
   }
