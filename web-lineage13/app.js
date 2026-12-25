@@ -9,9 +9,6 @@ const bootMessage = $("#boot-message");
 const placeholder = $("#display-placeholder");
 const canvas = $("#guest-display");
 const installPanel = $("#image-install");
-const archiveInput = $("#guest-archive");
-const chooseImageButton = $("#choose-image");
-const downloadImageButton = $("#download-image");
 const IMAGE_ARCHIVE_URL = "https://github.com/trfino4-ctrl/Android-tablet/releases/download/apex-lineageos-22.2-arm64/lineageos-22.2-arm64.zip";
 const IMAGE_ARCHIVE_BYTES = 959333126;
 const installMessage = $("#install-message");
@@ -484,7 +481,7 @@ async function showImageInstall() {
   installPanel.hidden = false;
   setStage("image", "bad");
   setStatus("QEMU motoru hazır · LineageOS arşivi gerekli", "Resmi LineageOS sanal makine ZIP dosyası ilk kurulumda bir kez seçilmeli. Sonraki açılışlarda diskler otomatik bulunur.", "bad");
-  installStatus("İndirdiğin UTM-VM-lineage-22.2 ARM64 ZIP dosyasını seç.");
+  installStatus("Otomatik imaj indirme yeniden denenebilir; lütfen bağlantıyı kontrol et.");
 }
 
 async function startGuestFromStorage(guest) {
@@ -571,28 +568,6 @@ async function downloadAndInstallGuest() {
   } finally {
     try { await root.removeEntry(tempName); } catch {}
     if (!completed) installPanel.hidden = false;
-    if (downloadImageButton) downloadImageButton.disabled = false;
-    if (chooseImageButton) chooseImageButton.disabled = false;
-  }
-}
-
-async function onArchiveSelected() {
-  const file = archiveInput.files && archiveInput.files[0];
-  if (!file) return;
-  if (chooseImageButton) chooseImageButton.disabled = true;
-  try {
-    await installGuestArchive(file);
-    const guest = await readLocalGuest(activeEngine);
-    if (!guest) throw new Error("Çıkarılan sanal diskler OPFS içinde doğrulanamadı.");
-    await startGuestFromStorage(guest);
-  } catch (error) {
-    installPanel.hidden = false;
-    installStatus(error instanceof Error ? error.message : String(error));
-    setStatus("LineageOS ilk kurulum hatası", error instanceof Error ? error.message : String(error), "bad");
-    log(error instanceof Error ? error.stack || error.message : String(error));
-  } finally {
-    if (chooseImageButton) chooseImageButton.disabled = false;
-    archiveInput.value = "";
   }
 }
 
@@ -659,8 +634,8 @@ async function autoBoot() {
     try {
       await downloadAndInstallGuest();
     } catch (error) {
-      await showImageInstall();
-      installStatus((error instanceof Error ? error.message : String(error)) + " Otomatik indirme tamamlanamadı; ZIP'i elle seçebilirsin.");
+      installPanel.hidden = false;
+      installStatus("Otomatik indirme/kurulum başarısız: " + (error instanceof Error ? error.message : String(error)));
       setStatus("LineageOS otomatik kurulamadı", error instanceof Error ? error.message : String(error), "bad");
       log(error instanceof Error ? error.stack || error.message : String(error));
     }
@@ -669,22 +644,6 @@ async function autoBoot() {
   await startGuestFromStorage(storedGuest);
 }
 
-if (chooseImageButton) chooseImageButton.addEventListener("click", () => archiveInput.click());
-if (downloadImageButton) downloadImageButton.addEventListener("click", async () => {
-  downloadImageButton.disabled = true;
-  if (chooseImageButton) chooseImageButton.disabled = true;
-  try { await downloadAndInstallGuest(); }
-  catch (error) {
-    installPanel.hidden = false;
-    installStatus((error instanceof Error ? error.message : String(error)) + " İstersen ZIP bağlantısını kullanıp dosyayı elle seçebilirsin.");
-    setStatus("LineageOS imajı indirilemedi", error instanceof Error ? error.message : String(error), "bad");
-    log(error instanceof Error ? error.stack || error.message : String(error));
-  } finally {
-    if (downloadImageButton) downloadImageButton.disabled = false;
-    if (chooseImageButton) chooseImageButton.disabled = false;
-  }
-});
-if (archiveInput) archiveInput.addEventListener("change", () => { void onArchiveSelected(); });
 document.addEventListener("DOMContentLoaded", () => {
   autoBoot().catch((error) => {
     setStatus("APEX boot yöneticisi hata verdi", error instanceof Error ? error.message : String(error), "bad");
