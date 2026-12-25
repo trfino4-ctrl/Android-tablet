@@ -8,13 +8,13 @@ permissions:
 
 jobs:
   build-lineage20-arm64:
-    # GitHub starts a fresh temporary Linux x64 runner when you press Run workflow.
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
+    # Avrea provides a larger ephemeral x86_64 Linux runner for Android builds.
+    runs-on: avrea-ubuntu-latest-16-vcpu
+    timeout-minutes: 120
     steps:
       - name: Show temporary server capacity
         run: |
-          echo "Temporary GitHub-hosted Linux server started."
+          echo "Temporary Avrea Linux x64 server started."
           echo "Architecture: $(uname -m)"
           echo "CPU threads: $(nproc)"
           echo "Memory:"
@@ -28,7 +28,7 @@ jobs:
           AVAILABLE_GIB="$((AVAILABLE_KB / 1024 / 1024))"
           echo "Available disk: ${AVAILABLE_GIB} GiB"
           if [ "$AVAILABLE_KB" -lt 314572800 ]; then
-            echo "::error::This temporary free runner has only ${AVAILABLE_GIB} GiB free. LineageOS 20 needs at least 300 GiB free for this build. Stopping before source download to avoid a guaranteed failed build."
+            echo "::error::This Avrea runner has only ${AVAILABLE_GIB} GiB free. LineageOS 20 needs at least 300 GiB free. Stopping before source download."
             exit 1
           fi
 
@@ -37,8 +37,8 @@ jobs:
 
       - name: Build LineageOS 20 ARM64 guest
         env:
-          BUILD_JOBS: "8"
-          SYNC_JOBS: "8"
+          BUILD_JOBS: "16"
+          SYNC_JOBS: "16"
         run: bash scripts/build-lineage20-guest.sh
 
       - name: Upload guest build outputs
