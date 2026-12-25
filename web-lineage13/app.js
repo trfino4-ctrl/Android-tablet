@@ -12,6 +12,8 @@ const installPanel = $("#image-install");
 const IMAGE_ARCHIVE_URL = "https://apex-lineage-cors-proxy.onrender.com/lineageos.zip";
 const IMAGE_ARCHIVE_BYTES = 959333126;
 const installMessage = $("#install-message");
+const selectImageButton = $("#select-image-button");
+const guestZipInput = $("#guest-zip-input");
 const stages = ["browser", "engine", "image", "guest"];
 const lines = [];
 const OPFS_DIRECTORY = "apex-lineage-22.2";
@@ -645,6 +647,50 @@ async function autoBoot() {
   }
   await startGuestFromStorage(storedGuest);
 }
+
+async function installSelectedGuestArchive(file) {
+  if (!file) return;
+  if (!activeEngine || !preparedEngine) {
+    installStatus("QEMU motoru henüz hazır değil. Sayfayı yenileyip tekrar deneyin.");
+    return;
+  }
+  if (!/\\.zip$/i.test(file.name)) {
+    installStatus("Lütfen geçerli bir .zip arşivi seçin.");
+    return;
+  }
+  if (file.size < 1000) {
+    installStatus("Seçilen ZIP dosyası boş veya geçersiz görünüyor.");
+    return;
+  }
+
+  selectImageButton.disabled = true;
+  installPanel.hidden = false;
+  setStage("image", "active");
+  setStatus("Seçilen LineageOS ZIP kuruluyor", file.name + " doğrulanıyor ve yerel sanal disklere çıkarılıyor.");
+  installStatus("ZIP okunuyor: " + file.name + " (" + (file.size / 1048576).toFixed(1) + " MB)");
+  log("Kullanıcı ZIP arşivi seçti: " + file.name + " (" + file.size + " bayt).");
+  try {
+    await installGuestArchive(file);
+    const guest = await readLocalGuest(activeEngine);
+    if (!guest) throw new Error("ZIP çıkarıldı ancak yerel sanal diskler doğrulanamadı.");
+    installStatus("ZIP kuruldu; Android sanal sistemi başlatılıyor…");
+    await startGuestFromStorage(guest);
+  } catch (error) {
+    installPanel.hidden = false;
+    installStatus("ZIP kurulamadı: " + (error instanceof Error ? error.message : String(error)));
+    setStatus("LineageOS ZIP kurulamadı", error instanceof Error ? error.message : String(error), "bad");
+    log(error instanceof Error ? error.stack || error.message : String(error));
+  } finally {
+    selectImageButton.disabled = false;
+    guestZipInput.value = "";
+  }
+}
+
+selectImageButton.addEventListener("click", () => guestZipInput.click());
+guestZipInput.addEventListener("change", () => {
+  const file = guestZipInput.files && guestZipInput.files[0];
+  if (file) installSelectedGuestArchive(file);
+});
 
 document.addEventListener("DOMContentLoaded", () => {
   autoBoot().catch((error) => {
