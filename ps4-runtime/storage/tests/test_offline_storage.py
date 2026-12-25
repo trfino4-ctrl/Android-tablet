@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-REPO = Path(__file__).resolve().parents[4]
+REPO = Path(__file__).resolve().parents[3]
 STORAGE = REPO / "ps4-runtime" / "storage"
 
 
