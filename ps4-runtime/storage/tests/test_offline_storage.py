@@ -117,7 +117,7 @@ class OfflineStorageTests(unittest.TestCase):
                 "boot/initramfs.cpio.xz",
             ]
         ]
-        (self.assets / "SHA256SUMS").write_text("\\n".join(entries) + "\\n")
+        (self.assets / "SHA256SUMS").write_text("\n".join(entries) + "\n")
 
         second = self.run_script("install-payload.sh")
         self.assertEqual(second.returncode, 0, second.stdout)
