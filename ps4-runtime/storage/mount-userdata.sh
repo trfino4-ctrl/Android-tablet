@@ -4,7 +4,7 @@ set -eu
 fail() { printf 'APEX userdata mount: ERROR: %s\n' "$*" >&2; exit 1; }
 ROOT=${APEX_INSTALL_ROOT:-/user/app/apex-tablet}
 MOUNT_POINT=${APEX_USERDATA_MOUNT:-/mnt/apex-userdata}
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 "$SCRIPT_DIR/ensure-userdata.sh"
 DATA="$ROOT/data.img"
