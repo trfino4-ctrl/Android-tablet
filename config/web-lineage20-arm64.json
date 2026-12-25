@@ -20,7 +20,7 @@
       "commit": "f9203c01a4bbb7336c7ee7dc829ffac88880afec"
     },
     "output_targets": [
-      "vm-utm-zip",
+      "espimage-install",
       "otapackage"
     ],
     "runner_requirement": "self-hosted Linux x86_64 with at least 300 GiB free disk and 32 GiB RAM recommended"
@@ -74,6 +74,7 @@
     "The upstream WasmDroid release contains newer LineageOS images, not LineageOS 20.",
     "Build the Android 13 guest image from the pinned LineageOS 20 device tree, then adapt unkernel's Android image recipe and boot snapshot.",
     "Plan at least 300 GiB free disk and 32 GiB RAM for this LineageOS 20 build; general current AOSP guidance is 400 GB disk and 64 GB RAM.",
-    "Only ARM64 applications are in scope for the first compatibility pass; unsupported ABIs, Vulkan features, DRM and anti-cheat may prevent individual games from running."
+    "Only ARM64 applications are in scope for the first compatibility pass; unsupported ABIs, Vulkan features, DRM and anti-cheat may prevent individual games from running.",
+    "The virtio_* guest build uses espimage-install; vm-utm-zip is not a valid Ninja target on this LineageOS branch."
   ]
 }
