@@ -64,3 +64,14 @@ h2{margin:0;font-size:15px;letter-spacing:-.025em}
 footer{display:flex;justify-content:space-between;gap:12px;margin-top:22px;color:#5f6d81;font-size:8px;line-height:1.5;letter-spacing:.09em}
 @media(max-width:540px){.apex-shell{width:min(100% - 22px,1040px)}.boot-screen{padding-top:22px}.display-frame{aspect-ratio:4/3;border-radius:15px}.status-panel{padding:14px}.boot-stages{gap:4px}.stage{gap:5px;font-size:8px}.stage-dot{flex-basis:5px;width:5px;height:5px}footer{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+
+.image-install{margin-top:13px;padding:17px;border:1px solid rgba(102,224,209,.25);border-radius:17px;background:rgba(9,17,26,.88)}
+.image-install[hidden]{display:none}
+.image-install h2{margin:0 0 8px;font-size:15px}
+.install-copy{max-width:680px;margin:0;color:#9aa9bd;font-size:11px;line-height:1.65}
+.install-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px}
+.download-link{color:var(--cyan);font-size:11px;text-decoration:none}
+.download-link:hover{text-decoration:underline}
+.select-image-button{border:1px solid rgba(102,224,209,.38);border-radius:10px;padding:10px 14px;background:rgba(102,224,209,.1);color:#eaf8f6;font:700 11px inherit;cursor:pointer}
+.select-image-button:disabled{opacity:.55;cursor:wait}
+.install-message{margin:12px 0 0;color:#8596aa;font-size:10px;line-height:1.55;overflow-wrap:anywhere}
