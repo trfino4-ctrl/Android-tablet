@@ -6,7 +6,7 @@
   "qemuVersion": "8.2.0",
   "target": "aarch64-softmmu",
   "license": "GPL-2.0",
-  "status": "compiled",
+  "status": "pending_browser_bundle",
   "entrypoint": "./engine/qemu-system-aarch64.js",
   "wasm": "./engine/qemu-system-aarch64.wasm",
   "worker": "./engine/qemu-system-aarch64.worker.js",
@@ -17,5 +17,6 @@
   "runtimeSmokeTest": "QEMU --version",
   "guestBootVerified": false,
   "apexUi": "original",
-  "apexBootManager": "original"
+  "apexBootManager": "original",
+  "note": "Base QEMU-WASM compilation exists, but browser-ready pthread worker and bundled UEFI firmware are not yet published."
 }
