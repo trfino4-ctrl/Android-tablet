@@ -1,79 +1,50 @@
 {
-  "product": "apex-web-lineage20-arm64",
-  "display_name": "APEX Web LineageOS 20",
-  "android_release": "13",
-  "android_api": 33,
-  "lineage_branch": "lineage-20.0",
+  "product": "apex-web-android15-arm64",
+  "display_name": "APEX Web Android 15",
+  "android_release": "15",
+  "android_api": 35,
+  "lineage_branch": "lineage-22.2",
   "architecture": "arm64-v8a",
-  "build": {
-    "manifest": "https://github.com/LineageOS/android.git",
-    "target": "virtio_arm64only",
-    "build_type": "user",
-    "device_tree": {
-      "repository": "LineageOS/android_device_virt_virtio_arm64only",
-      "branch": "lineage-20",
-      "commit": "cfee69b55d99363ab647671eb5a654ee9f0a1594"
-    },
-    "common_tree": {
-      "repository": "LineageOS/android_device_virt_virtio-common",
-      "branch": "lineage-20",
-      "commit": "f9203c01a4bbb7336c7ee7dc829ffac88880afec"
-    },
-    "output_targets": [
-      "espimage-install"
-    ],
-    "runner_requirement": "self-hosted Linux x86_64 with at least 300 GiB free disk and 32 GiB RAM recommended"
-  },
   "runtime": {
-    "project": "Aditya1404Sal/wasmdroid",
-    "commit": "fbafdc73edce3e2dd0b4dff326f1ee7b316bd3d9",
+    "provider": "Aditya1404Sal/wasmdroid",
+    "release": "v12.0.0",
+    "url": "https://wasmdroid.dev/",
     "engine": "unkernel",
-    "engine_branch": "wasmdroid/v12",
-    "engine_commit": "840b9b3eadbcfba1fc50b5e8294ffa3d03878dac",
+    "engine_branch": "wasmdroid/v3",
     "arm64_jit": true,
     "graphics": "Mesa-virgl-WebGL2",
-    "persistence": "OPFS"
-  },
-  "guest": {
-    "base": "LineageOS 20.0",
-    "virtual_board": "virtio_arm64only",
-    "board_exists_on_lineage20": true,
-    "boot_snapshot_required": true,
-    "unkernel_android13_recipe_required": true
+    "persistence": "OPFS",
+    "execution": "in-browser"
   },
   "status": {
-    "runtime_source_pinned": true,
-    "lineage20_device_tree_verified": true,
-    "android13_guest_build_started": false,
-    "android13_guest_image_built": false,
-    "unkernel_android13_recipe_added": false,
-    "browser_boot_verified": false,
-    "mobile_game_compatibility_verified": false
+    "android15_runtime_available_upstream": true,
+    "runtime_source_reviewed": true,
+    "apex_self_hosted_runtime": false,
+    "apex_native_runtime_integration": false,
+    "browser_boot_verified_on_user_device": false
   },
   "mobile_profile": {
-    "initial_resolution": "480p",
-    "cpu_workers": 2,
+    "browser": "Chrome on Android",
+    "initial_resolution": "1080p",
+    "cpu_workers": 4,
     "require_webgl2": true,
     "require_jspi": true,
-    "require_cross_origin_isolation": true
+    "require_secure_context": true,
+    "persistent_storage": "OPFS"
   },
   "compatibility": {
-    "initial_abi": [
-      "arm64-v8a"
-    ],
+    "initial_abi": ["arm64-v8a"],
     "arm32_translation": false,
     "opengl_es_via_virgl": true,
-    "vulkan_translation": "not yet implemented",
-    "per_game_test_required": true,
-    "universal_game_compatibility_claimed": false
+    "vulkan_translation": "not guaranteed",
+    "per_app_test_required": true,
+    "universal_app_compatibility_claimed": false
   },
   "notes": [
-    "This ARM64 browser product is separate from the PS4 x86_64 product.",
-    "The official LineageOS virtio_arm64only device target has a lineage-20 branch; do not create a replacement device tree.",
-    "The upstream WasmDroid release contains newer LineageOS images, not LineageOS 20.",
-    "Build the Android 13 guest image from the pinned LineageOS 20 device tree, then adapt unkernel's Android image recipe and boot snapshot.",
-    "Plan at least 300 GiB free disk and 32 GiB RAM for this LineageOS 20 build; general current AOSP guidance is 400 GB disk and 64 GB RAM.",
-    "Only ARM64 applications are in scope for the first compatibility pass; unsupported ABIs, Vulkan features, DRM and anti-cheat may prevent individual games from running.",
-    "The virtio_* guest build uses espimage-install; vm-utm-zip is not a valid Ninja target on this LineageOS branch."
+    "The first test launches the upstream WasmDroid Android 15 runtime in the browser.",
+    "The runtime includes an ARM64 emulator/JIT and WebAssembly Linux kernel.",
+    "APEX currently links to the upstream hosted runtime; it does not yet mirror the complete runtime image, snapshots, renderer, or relay.",
+    "Do not describe the APEX-hosted Android 15 image as built until the runtime and image are independently hosted and boot-tested.",
+    "Android app compatibility is limited to the upstream runtime's supported ARM64 ABI and graphics features."
   ]
 }
