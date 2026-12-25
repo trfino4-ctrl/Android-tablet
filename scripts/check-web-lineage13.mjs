@@ -42,4 +42,5 @@ if (!workflow.includes("self-hosted, linux, x64, android-build")) failures.push(
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log("APEX mobile shell and LineageOS 20 Android 13 build-plan checks passed.");
 console.log("Verified target: LineageOS 20 / Android 13 / ARM64 VirtIO.");
+console.log("Device tree pins: cfee69b55d99363ab647671eb5a654ee9f0a1594 / f9203c01a4bbb7336c7ee7dc829ffac88880afec.");
 console.log("Guest image and Unkernel boot integration: not yet built (correctly locked).");
