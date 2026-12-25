@@ -12,7 +12,7 @@ const installPanel = $("#image-install");
 const archiveInput = $("#guest-archive");
 const chooseImageButton = $("#choose-image");
 const downloadImageButton = $("#download-image");
-const IMAGE_ARCHIVE_URL = "https://github.com/jqssun/android-lineage-qemu/releases/download/v2025.10.11/UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip";
+const IMAGE_ARCHIVE_URL = "https://github.com/trfino4-ctrl/Android-tablet/releases/download/apex-lineageos-22.2-arm64/lineageos-22.2-arm64.zip";
 const IMAGE_ARCHIVE_BYTES = 959333126;
 const installMessage = $("#install-message");
 const stages = ["browser", "engine", "image", "guest"];
@@ -652,7 +652,18 @@ async function autoBoot() {
 
   const storedGuest = await readLocalGuest(guest);
   if (!storedGuest) {
-    await showImageInstall();
+    installPanel.hidden = false;
+    setStage("image", "active");
+    setStatus("LineageOS imajı otomatik hazırlanıyor", "APEX, imajı GitHub deposundan indirip yerel sanal disklere kuruyor.");
+    installStatus("İlk açılış: yaklaşık 959 MB imaj indiriliyor…");
+    try {
+      await downloadAndInstallGuest();
+    } catch (error) {
+      await showImageInstall();
+      installStatus((error instanceof Error ? error.message : String(error)) + " Otomatik indirme tamamlanamadı; ZIP'i elle seçebilirsin.");
+      setStatus("LineageOS otomatik kurulamadı", error instanceof Error ? error.message : String(error), "bad");
+      log(error instanceof Error ? error.stack || error.message : String(error));
+    }
     return;
   }
   await startGuestFromStorage(storedGuest);
