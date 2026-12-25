@@ -1,0 +1,43 @@
+name: Build LineageOS 20 Android 13 ARM64 guest
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_large_build:
+        description: "Confirm use of a provisioned self-hosted Linux runner with at least 250 GB free disk"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-lineage20-arm64:
+    if: inputs.confirm_large_build
+    runs-on: [self-hosted, linux, x64, android-build]
+    timeout-minutes: 360
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Check builder capacity
+        run: |
+          df -h .
+          free -h
+          AVAILABLE_KB="$(df -Pk . | awk 'NR==2 {print $4}')"
+          test "$AVAILABLE_KB" -ge 262144000 || {
+            echo "Need at least 250 GiB free disk for the Android source build."
+            exit 1
+          }
+      - name: Build LineageOS 20 ARM64 guest
+        env:
+          BUILD_JOBS: "8"
+          SYNC_JOBS: "8"
+        run: bash scripts/build-lineage20-guest.sh
+      - name: Upload guest build outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-lineage20-android13-arm64-guest
+          path: out/lineage20-arm64/*
+          if-no-files-found: error
+          retention-days: 7
