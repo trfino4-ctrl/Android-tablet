@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - web-lineage13-mobile
-    paths:
-      - .github/workflows/free-runner-smoke-test.yml
   workflow_dispatch:
 
 permissions:
