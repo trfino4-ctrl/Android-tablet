@@ -1,0 +1,146 @@
+let qemuModule = null;
+let nvramTimer = null;
+let saving = false;
+
+function emit(type, payload = {}) {
+  self.postMessage({ type, ...payload });
+}
+
+function emitLog(message) {
+  emit("LOG", { message: String(message) });
+}
+
+async function createFactory(moduleUrl) {
+  const namespace = await import(moduleUrl);
+  const factory = namespace.default || namespace;
+  if (typeof factory !== "function") throw new Error("QEMU-WASM module factory is invalid.");
+  return factory;
+}
+
+async function smokeTest(moduleUrl) {
+  const factory = await createFactory(moduleUrl);
+  const output = [];
+  emitLog("QEMU-WASM worker: loading compiled WebAssembly and pthread runtime.");
+
+  const module = await factory({
+    arguments: ["--version"],
+    print: (message) => { output.push(String(message)); emitLog(message); },
+    printErr: (message) => emitLog("QEMU: " + message),
+    locateFile: (filename) => new URL(filename, moduleUrl).href,
+    onAbort: (reason) => emitLog("QEMU abort: " + reason)
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const version = output.find((line) => /QEMU emulator version/i.test(line));
+  module.PThread?.terminateAllThreads?.();
+  if (!version) throw new Error("QEMU module loaded but did not return its version string.");
+  emit("SMOKE_OK", { version });
+  setTimeout(() => self.close(), 50);
+}
+
+async function saveNvram() {
+  if (!qemuModule?.FS || saving) return;
+  saving = true;
+  try {
+    const bytes = qemuModule.FS.readFile("/apex/guest/efi_vars.fd");
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("apex-lineage-22.2", { create: true });
+    const handle = await directory.getFileHandle("efi_vars.fd", { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(bytes);
+    await writable.close();
+    emit("NVRAM_SAVED");
+  } catch (error) {
+    emitLog("EFI NVRAM save failed: " + (error?.message || error));
+  } finally {
+    saving = false;
+  }
+}
+
+async function boot(data) {
+  if (typeof XMLHttpRequest !== "function") {
+    throw new Error("The QEMU host worker does not provide XMLHttpRequest for lazy disk access.");
+  }
+  if (typeof OffscreenCanvas !== "function" || !(data.canvas instanceof OffscreenCanvas)) {
+    throw new Error("OffscreenCanvas was not transferred to the QEMU worker.");
+  }
+
+  const [firmwareResponse, efiResponse] = await Promise.all([
+    fetch(data.firmwareUrl, { cache: "force-cache" }),
+    fetch(data.efiVarsUrl, { cache: "no-store" })
+  ]);
+  if (!firmwareResponse.ok) throw new Error("AArch64 UEFI firmware download failed: HTTP " + firmwareResponse.status);
+  if (!efiResponse.ok) throw new Error("EFI NVRAM download failed: HTTP " + efiResponse.status);
+
+  const firmwareBytes = new Uint8Array(await firmwareResponse.arrayBuffer());
+  const efiVarsBytes = new Uint8Array(await efiResponse.arrayBuffer());
+  if (firmwareBytes.byteLength < 1024 * 1024 || efiVarsBytes.byteLength < 4096) {
+    throw new Error("UEFI firmware or EFI variables file is empty or truncated.");
+  }
+
+  const factory = await createFactory(data.moduleUrl);
+  emitLog("QEMU host worker: preparing UEFI and read-only base disks.");
+  qemuModule = await factory({
+    canvas: data.canvas,
+    arguments: data.qemuArguments,
+    print: (message) => emitLog(message),
+    printErr: (message) => emitLog("QEMU: " + message),
+    locateFile: (filename) => new URL(filename, data.moduleUrl).href,
+    onAbort: (reason) => emit("ERROR", { message: "QEMU aborted: " + String(reason) }),
+    preRun: (module) => {
+      module.FS_createPath("/", "apex", true, true);
+      module.FS_createPath("/apex", "firmware", true, true);
+      module.FS_createPath("/apex", "guest", true, true);
+
+      module.FS_createDataFile(
+        "/apex/firmware",
+        "edk2-aarch64-code.fd",
+        firmwareBytes,
+        true,
+        false,
+        true
+      );
+      module.FS_createDataFile(
+        "/apex/guest",
+        "efi_vars.fd",
+        efiVarsBytes,
+        true,
+        true,
+        true
+      );
+
+      // FS_createLazyFile uses synchronous Range XHR. This initialization runs
+      // in this dedicated Worker (not on the UI thread), so the multi-GB qcow2
+      // disks stay on OPFS and are fetched in 1 MiB chunks as QEMU reads them.
+      module.FS_createLazyFile("/apex/guest", "vda.qcow2", data.vdaUrl, true, false);
+      module.FS_createLazyFile("/apex/guest", "vdb.qcow2", data.vdbUrl, true, false);
+      emitLog("Guest disks mounted as lazy byte-range files.");
+    }
+  });
+
+  emit("STARTED");
+  emitLog("QEMU guest main process has started. Android boot is not yet confirmed.");
+  if (nvramTimer) clearInterval(nvramTimer);
+  nvramTimer = setInterval(() => { void saveNvram(); }, 20000);
+  self.addEventListener("pagehide", () => { void saveNvram(); }, { once: true });
+}
+
+self.addEventListener("message", async (event) => {
+  const data = event.data || {};
+  try {
+    if (data.type === "SMOKE_TEST") {
+      await smokeTest(data.moduleUrl);
+    } else if (data.type === "BOOT") {
+      await boot(data);
+    } else if (data.type === "SAVE_NVRAM") {
+      await saveNvram();
+    } else if (data.type === "STOP") {
+      await saveNvram();
+      if (nvramTimer) clearInterval(nvramTimer);
+      qemuModule?.PThread?.terminateAllThreads?.();
+      self.close();
+    }
+  } catch (error) {
+    emit("ERROR", { message: error instanceof Error ? error.message : String(error) });
+  }
+});
