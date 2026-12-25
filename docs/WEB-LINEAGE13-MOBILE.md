@@ -37,7 +37,7 @@ The source build uses the LineageOS manifest branch `lineage-20`, product `virti
 - UTM/QEMU VM bundle (`vm-utm-zip`)
 - Recovery-flashable OTA (`otapackage`)
 
-The build workflow is manual and expects a provisioned self-hosted Linux x86_64 runner with a large free disk. Android source builds need substantially more space than standard GitHub-hosted runners provide. No image is called ready until the UTM archive is inspected, hashed, imported into unkernel's Android image builder, and the resulting guest is boot-tested.
+The build workflow is manual and expects a provisioned self-hosted Linux x86_64 runner. Budget at least 300 GiB of free disk for a LineageOS 20 build and 32 GiB RAM or more; larger trees, mirrors, multiple builds or caches need additional space. Current generic AOSP guidance is higher at 400 GB free disk and 64 GB RAM, so this build's 300 GiB floor is a minimum project estimate, not a guarantee for every setup. Standard GitHub-hosted and 256 GB CI runners are not assumed to be adequate. No image is called ready until the UTM archive is inspected, hashed, imported into unkernel's Android image builder, and the resulting guest is boot-tested.
 
 ## Remaining integration
 
@@ -74,3 +74,5 @@ The initial tier targets ARM64 APKs and split APKs with OpenGL ES via virgl/WebG
 - [LineageOS virtio ARM64-only device tree, Android 13 branch](https://github.com/LineageOS/android_device_virt_virtio_arm64only/tree/lineage-20)
 - [LineageOS virtio common device tree, Android 13 branch](https://github.com/LineageOS/android_device_virt_virtio-common/tree/lineage-20)
 - [LineageOS QEMU build guide](https://lineageos.github.io/lineage_wiki/libvirt-qemu.html)
+- [LineageOS emulator build storage guidance](https://lineage-wiki.mainlining.org/emulator.html)
+- [AOSP build requirements](https://source.android.com/docs/setup/start/requirements)
