@@ -1,0 +1,71 @@
+name: APEX PS4 offline storage and launcher preflight
+
+on:
+  push:
+    branches:
+      - apex-ps4-offline
+    paths:
+      - "ps4-runtime/**"
+      - "android/**"
+      - "docs/APEX-PS4-OFFLINE.md"
+      - ".github/workflows/apex-ps4-offline-preflight.yml"
+  pull_request:
+    paths:
+      - "ps4-runtime/**"
+      - "android/**"
+      - "docs/APEX-PS4-OFFLINE.md"
+      - ".github/workflows/apex-ps4-offline-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  storage-tests:
+    name: Test offline install and persistent userdata
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y e2fsprogs shellcheck
+      - name: Check shell syntax and static analysis
+        run: |
+          sh -n ps4-runtime/storage/install-payload.sh
+          sh -n ps4-runtime/storage/ensure-userdata.sh
+          sh -n ps4-runtime/storage/mount-userdata.sh
+          sh -n ps4-runtime/storage/unmount-userdata.sh
+          shellcheck -s sh ps4-runtime/storage/*.sh
+      - name: Run storage regression tests
+        run: |
+          python3 -m unittest discover -s ps4-runtime/storage/tests -v
+
+  build-launcher:
+    name: Build APEX Tablet Android launcher APK
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.12.1"
+      - name: Run launcher unit tests and assemble APK
+        working-directory: android
+        run: |
+          gradle testDebugUnitTest
+          gradle assembleDebug
+      - name: Upload launcher APK staging artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: APEX-Tablet-PS4-Launcher-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
