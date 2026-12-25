@@ -26,11 +26,11 @@ jobs:
           repository: ktock/qemu-wasm
           ref: 0ef7b4e2814b231705d8371dd7997f5b72e70baf
           path: third_party/qemu-wasm
-      - name: Prepare QEMU-WASM source tree
+      - name: Check pinned QEMU-WASM source and bundled AArch64 firmware
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE/third_party/qemu-wasm"
-          git -C third_party/qemu-wasm submodule update --init --recursive
+          test -s third_party/qemu-wasm/configure
           test -s third_party/qemu-wasm/pc-bios/edk2-aarch64-code.fd.bz2
+          git -C third_party/qemu-wasm rev-parse HEAD
       - name: Patch obsolete zlib URL in the temporary builder recipe
         run: |
           python3 - <<'PY'
