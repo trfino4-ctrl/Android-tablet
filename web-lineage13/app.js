@@ -468,11 +468,11 @@ async function startGuestFromStorage(guest) {
   setStatus("LineageOS 22.2 başlatılıyor", "QEMU-WASM, UEFI ve yerel sanal diskler hazırlanıyor.");
   try {
     await bootGuest(activeEngine, guest, preparedEngine);
-    setStage("guest", "done");
-    statusChip.dataset.state = "ok";
-    statusChip.textContent = "ÇALIŞIYOR";
-    statusTitle.textContent = "QEMU guest çalışıyor";
-    bootMessage.textContent = "QEMU ayrı Worker içinde çalışıyor. Disk yazımları bu oturum için geçici snapshot olarak tutulur; Android ana ekranı ayrıca doğrulanmalıdır.";
+    setStage("guest", "active");
+    statusChip.dataset.state = "working";
+    statusChip.textContent = "BOOT SÜRÜYOR";
+    statusTitle.textContent = "QEMU guest başlatıldı";
+    bootMessage.textContent = "QEMU ana işlemi başladı. Android çekirdeğinin ve ana ekranının açıldığı henüz doğrulanmadı.";
   } catch (error) {
     setStage("guest", "bad");
     setStatus("Android boot sırasında hata", error instanceof Error ? error.message : String(error), "bad");
