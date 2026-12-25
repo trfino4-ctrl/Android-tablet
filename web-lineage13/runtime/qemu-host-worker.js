@@ -10,6 +10,28 @@ function emitLog(message) {
   emit("LOG", { message: String(message) });
 }
 
+function describeError(error) {
+  if (error && typeof error === "object") {
+    const parts = [];
+    if (error.name) parts.push(String(error.name));
+    if (error.message) parts.push(String(error.message));
+    if (error.filename) parts.push("file=" + error.filename);
+    if (Number.isFinite(error.lineno)) parts.push("line=" + error.lineno);
+    if (Number.isFinite(error.colno)) parts.push("column=" + error.colno);
+    if (error.error && error.error.stack) parts.push(String(error.error.stack));
+    else if (error.stack) parts.push(String(error.stack));
+    return parts.length ? parts.join(" | ") : Object.prototype.toString.call(error);
+  }
+  return String(error);
+}
+
+self.addEventListener("error", (event) => {
+  emit("ERROR", { message: "QEMU worker uncaught error: " + describeError(event) });
+});
+self.addEventListener("unhandledrejection", (event) => {
+  emit("ERROR", { message: "QEMU worker rejected promise: " + describeError(event.reason) });
+});
+
 async function createFactory(moduleUrl) {
   const namespace = await import(moduleUrl);
   const factory = namespace.default || namespace;
@@ -141,6 +163,6 @@ self.addEventListener("message", async (event) => {
       self.close();
     }
   } catch (error) {
-    emit("ERROR", { message: error instanceof Error ? error.message : String(error) });
+    emit("ERROR", { message: describeError(error) });
   }
 });
