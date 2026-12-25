@@ -123,6 +123,9 @@ async function boot(data) {
     mainScriptUrlOrBlob: data.moduleUrl,
     canvas: data.canvas,
     arguments: data.qemuArguments,
+    // GLib/QEMU otherwise defaults to /var/tmp, which is not guaranteed in Emscripten FS.
+    // Force all temporary-file consumers to the writable /tmp directory.
+    ENV: { TMPDIR: "/tmp", TMP: "/tmp", TEMP: "/tmp" },
     print: (message) => emitLog(message),
     printErr: (message) => emitLog("QEMU: " + message),
     locateFile: (filename) => new URL(filename, data.moduleUrl).href,
@@ -133,6 +136,10 @@ async function boot(data) {
       module.FS_createPath("/", "var", true, true);
       module.FS_createPath("/var", "tmp", true, true);
       module.FS_createPath("/", "tmp", true, true);
+      module.ENV = module.ENV || {};
+      module.ENV.TMPDIR = "/tmp";
+      module.ENV.TMP = "/tmp";
+      module.ENV.TEMP = "/tmp";
       module.FS_createPath("/", "apex", true, true);
       module.FS_createPath("/apex", "firmware", true, true);
       module.FS_createPath("/apex", "guest", true, true);
