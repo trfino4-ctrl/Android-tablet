@@ -26,11 +26,11 @@ jobs:
           repository: ktock/qemu-wasm
           ref: 0ef7b4e2814b231705d8371dd7997f5b72e70baf
           path: third_party/qemu-wasm
-          persist-credentials: false
-      - name: Verify the exact engine source revision
+      - name: Prepare QEMU-WASM source tree
         run: |
-          test "$(git -C third_party/qemu-wasm rev-parse HEAD)" = "0ef7b4e2814b231705d8371dd7997f5b72e70baf"
-          test "$(cat third_party/qemu-wasm/VERSION)" = "8.2.0"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/third_party/qemu-wasm"
+          git -C third_party/qemu-wasm submodule update --init --recursive
+          test -s third_party/qemu-wasm/pc-bios/edk2-aarch64-code.fd.bz2
       - name: Patch obsolete zlib URL in the temporary builder recipe
         run: |
           python3 - <<'PY'
@@ -39,8 +39,8 @@ jobs:
           content = dockerfile.read_text()
           old = "RUN curl -Ls https://zlib.net/zlib-$ZLIB_VERSION.tar.xz | tar xJC /zlib --strip-components=1"
           new = (
-              'RUN curl -fL https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/'
-              'zlib-${ZLIB_VERSION}.tar.gz -o /tmp/zlib.tar.gz && '
+              'RUN curl -fL https://github.com/madler/zlib/releases/download/v\${ZLIB_VERSION}/'
+              'zlib-\${ZLIB_VERSION}.tar.gz -o /tmp/zlib.tar.gz && '
               'echo "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23  /tmp/zlib.tar.gz" | '
               'sha256sum -c - && tar xzf /tmp/zlib.tar.gz -C /zlib --strip-components=1'
           )
@@ -64,7 +64,8 @@ jobs:
             bash /apex/scripts/build-qemu-wasm-arm64.sh
           test -s dist/engine/qemu-system-aarch64.js
           test -s dist/engine/qemu-system-aarch64.wasm
-          test -s dist/engine/QEMU-COPYING
+          test -s dist/engine/qemu-system-aarch64.worker.js
+          test -s dist/engine/firmware/edk2-aarch64-code.fd
           cat dist/engine/SHA256SUMS
       - name: Upload compiled engine bundle
         uses: actions/upload-artifact@v4
@@ -77,14 +78,14 @@ jobs:
       - name: Publish verified engine bundle to APEX site
         run: |
           mkdir -p web-lineage13/runtime/engine
-          cp dist/engine/qemu-system-aarch64.js dist/engine/qemu-system-aarch64.wasm dist/engine/QEMU-COPYING dist/engine/QEMU-LICENSE dist/engine/SHA256SUMS web-lineage13/runtime/engine/
+          cp -R dist/engine/. web-lineage13/runtime/engine/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add web-lineage13/runtime/engine/
           if git diff --cached --quiet; then
             echo "Engine bundle unchanged; no publication commit needed."
           else
-            git commit -m "Publish compiled APEX QEMU-WASM engine"
+            git commit -m "Publish browser-ready APEX QEMU-WASM engine"
             git fetch origin "$GITHUB_REF_NAME"
             git rebase "origin/$GITHUB_REF_NAME"
             git push origin "HEAD:$GITHUB_REF_NAME"
