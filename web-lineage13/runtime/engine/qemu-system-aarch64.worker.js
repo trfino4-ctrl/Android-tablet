@@ -74,7 +74,15 @@ Module['instantiateWasm'] = (info, receiveInstance) => {
 // Turn unhandled rejected promises into errors so that the main thread will be
 // notified about them.
 self.onunhandledrejection = (e) => {
-  throw e.reason || e;
+  const reason = e && e.reason;
+  let detail = "unknown rejection";
+  if (reason && typeof reason === "object") {
+    detail = [reason.name, reason.message, reason.stack].filter(Boolean).join(" | ");
+  } else if (reason !== undefined) {
+    detail = String(reason);
+  }
+  console.error("APEX QEMU pthread unhandled rejection:", detail);
+  throw new Error("APEX QEMU pthread unhandled rejection: " + detail);
 };
 
 function handleMessage(e) {
