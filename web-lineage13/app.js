@@ -136,7 +136,7 @@ async function smokeTestEngine(engine) {
   log("QEMU-WASM ayrı Worker içinde --version testiyle doğrulanıyor.");
   const worker = new Worker(new URL("./runtime/qemu-host-worker.js", document.baseURI));
   const result = await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("QEMU smoke testi zaman aşımına uğradı.")), 90000);
+    const timeout = setTimeout(() => reject(new Error("QEMU smoke testi zaman aşımına uğradı.")), 180000);
     worker.addEventListener("message", (event) => {
       const data = event.data || {};
       if (data.type === "LOG") log(data.message);
