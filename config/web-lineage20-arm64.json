@@ -3,9 +3,28 @@
   "display_name": "APEX Web LineageOS 20",
   "android_release": "13",
   "android_api": 33,
-  "lineage_branch": "lineage-20.0",
+  "lineage_branch": "lineage-20",
   "architecture": "arm64-v8a",
-  "execution": "local-browser-wasm",
+  "build": {
+    "manifest": "https://github.com/LineageOS/android.git",
+    "target": "virtio_arm64only",
+    "build_type": "user",
+    "device_tree": {
+      "repository": "LineageOS/android_device_virt_virtio_arm64only",
+      "branch": "lineage-20",
+      "commit": "cfee69b55d99363ab647671eb5a654ee9f0a1594"
+    },
+    "common_tree": {
+      "repository": "LineageOS/android_device_virt_virtio-common",
+      "branch": "lineage-20",
+      "commit": "f9203c01a4bbb7336c7ee7dc829ffac88880afec"
+    },
+    "output_targets": [
+      "vm-utm-zip",
+      "otapackage"
+    ],
+    "runner_requirement": "self-hosted Linux x86_64 with at least 250 GB free disk and 16 GB RAM recommended"
+  },
   "runtime": {
     "project": "Aditya1404Sal/wasmdroid",
     "commit": "fbafdc73edce3e2dd0b4dff326f1ee7b316bd3d9",
@@ -18,15 +37,17 @@
   },
   "guest": {
     "base": "LineageOS 20.0",
-    "virtual_board": "custom-android13-arm64-virt",
-    "official_lineage_virtio_arm64only_since": "22.0",
-    "custom_android13_virt_device_tree_required": true,
-    "boot_snapshot_required": true
+    "virtual_board": "virtio_arm64only",
+    "board_exists_on_lineage20": true,
+    "boot_snapshot_required": true,
+    "unkernel_android13_recipe_required": true
   },
   "status": {
     "runtime_source_pinned": true,
-    "android13_unkernel_recipe_added": false,
-    "lineageos20_guest_image_built": false,
+    "lineage20_device_tree_verified": true,
+    "android13_guest_build_started": false,
+    "android13_guest_image_built": false,
+    "unkernel_android13_recipe_added": false,
     "browser_boot_verified": false,
     "mobile_game_compatibility_verified": false
   },
@@ -49,9 +70,10 @@
   },
   "notes": [
     "This ARM64 browser product is separate from the PS4 x86_64 product.",
-    "The pinned upstream wasmdroid release contains LineageOS 22.2, 23.2 and 24 images, not LineageOS 20.",
-    "A dedicated Android 13 / LineageOS 20 ARM64 guest image and boot snapshot must be built before the Start button can be enabled.",
-    "The official LineageOS virtio_arm64only target first appears in LineageOS 22.0, so Android 13 needs a custom virtual-device integration.",
-    "Only ARM64 applications are in scope for the first compatibility pass; games requiring unsupported ABIs, Vulkan features, DRM or anti-cheat may not work."
+    "The official LineageOS virtio_arm64only device target has a lineage-20 branch; do not create a replacement device tree.",
+    "The upstream WasmDroid release contains newer LineageOS images, not LineageOS 20.",
+    "Build the Android 13 guest image from the pinned LineageOS 20 device tree, then adapt unkernel's Android image recipe and boot snapshot.",
+    "A full Android source build needs a large Linux builder; GitHub-hosted standard runners do not have enough free disk. The workflow therefore targets a suitably provisioned self-hosted runner.",
+    "Only ARM64 applications are in scope for the first compatibility pass; unsupported ABIs, Vulkan features, DRM and anti-cheat may prevent individual games from running."
   ]
 }
