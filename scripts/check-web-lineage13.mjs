@@ -31,7 +31,7 @@ if (config.build.device_tree.branch !== "lineage-20" || config.build.device_tree
 if (config.build.common_tree.commit !== "f9203c01a4bbb7336c7ee7dc829ffac88880afec") failures.push("Pinned Android 13 VirtIO common tree mismatch.");
 if (config.runtime.commit !== "fbafdc73edce3e2dd0b4dff326f1ee7b316bd3d9") failures.push("WasmDroid engine pin changed unexpectedly.");
 if (config.runtime.engine_commit !== "840b9b3eadbcfba1fc50b5e8294ffa3d03878dac") failures.push("Unkernel engine pin changed unexpectedly.");
-if (config.status.lineageos20_guest_image_built !== false) failures.push("Do not mark the Android 13 image as built before it exists.");
+if (config.status.android13_guest_image_built !== false) failures.push("Do not mark the Android 13 image as built before it exists.");
 if (manifest.name !== "APEX Web LineageOS 20") failures.push("PWA manifest name mismatch.");
 if (!html.includes('id="boot-button"') || !html.includes("Android 13 imajı hazırlanıyor")) failures.push("The mobile boot status must be visible.");
 if (!html.includes('id="probe-button"')) failures.push("The browser diagnostics action is missing.");
