@@ -7,6 +7,7 @@ const requiredFiles = [
   "web-lineage13/app.js",
   "web-lineage13/manifest.webmanifest",
   "web-lineage13/sw.js",
+  "web-lineage13/runtime/qemu-host-worker.js",
   "web-lineage13/runtime/engine-manifest.json",
   "web-lineage13/runtime/guest-image-manifest.json",
   "config/web-lineage20-arm64.json",
@@ -37,6 +38,7 @@ if (guest.lineageVersion !== "22.2" || guest.androidRelease !== "15" || guest.st
 if (manifest.name !== "APEX LineageOS 22.2") failures.push("PWA identity mismatch.");
 if (!html.includes('id="guest-display"') || !html.includes('id="boot-log"')) failures.push("APEX display or boot log is missing.");
 if (!app.includes('document.addEventListener("DOMContentLoaded"') || !app.includes("autoBoot()")) failures.push("Boot manager must run automatically on page load.");
+if (!app.includes('qemu-host-worker.js') || !app.includes("transferControlToOffscreen") || !app.includes("OPFS_DIRECTORY")) failures.push("APEX dedicated QEMU host worker or persistent guest image storage is missing.");
 if (/wasmdroid|unkernel|(?:window\.)?location\.(?:href|assign|replace)\s*=|window\.open\s*\(/i.test(html + app)) failures.push("A third-party runtime redirect or old engine reference remains.");
 if (/<iframe\b/i.test(html)) failures.push("The APEX page must not embed another website.");
 if (/id=["']boot-button["']|id=["']probe-button["']/i.test(html)) failures.push("Manual boot or old diagnostic button remains.");
