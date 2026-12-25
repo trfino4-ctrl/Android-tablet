@@ -102,6 +102,29 @@ class OfflineStorageTests(unittest.TestCase):
         after = {rel: (self.install / rel).stat().st_mtime_ns for rel in rels}
         self.assertEqual(before, after)
 
+    def test_verified_payload_update_replaces_old_system_atomically(self):
+        first = self.run_script("install-payload.sh")
+        self.assertEqual(first.returncode, 0, first.stdout)
+
+        updated = self.assets / "system.sfs"
+        updated.write_bytes(b"updated-system-image")
+        entries = [
+            f"{sha256(self.assets / rel)}  {rel}"
+            for rel in [
+                "system.sfs",
+                "apex-tablet.apk",
+                "boot/bzImage",
+                "boot/initramfs.cpio.xz",
+            ]
+        ]
+        (self.assets / "SHA256SUMS").write_text("\\n".join(entries) + "\\n")
+
+        second = self.run_script("install-payload.sh")
+        self.assertEqual(second.returncode, 0, second.stdout)
+        self.assertEqual((self.install / "system.sfs").read_bytes(), b"updated-system-image")
+        self.assertFalse((self.install / "system.sfs.apex-previous").exists())
+        self.assertTrue((self.install / ".payload-ready").is_file())
+
     def test_userdata_is_created_once_and_reused(self):
         self.install_payload()
         first = self.run_script("ensure-userdata.sh")
