@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # Builds the real Android 13 / LineageOS 20 ARM64 VirtIO guest.
-# Requires a provisioned Linux x86_64 builder with repo, Java and Android
-# build dependencies installed, >=250 GiB free disk recommended.
+# Requires a provisioned Linux x86_64 builder. Plan for at least 300 GiB
+# free disk; 32 GiB RAM is recommended and more may reduce build time.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKSPACE="${LINEAGE20_WORKSPACE:-$ROOT/.build/lineage20}"
@@ -23,6 +23,16 @@ command -v java >/dev/null 2>&1 || {
   exit 2
 }
 mkdir -p "$WORKSPACE" "$OUT"
+
+# A LineageOS 18.1+ emulator/VM build is documented at roughly 300 GB.
+# Use a 300 GiB free-space floor to avoid starting a build that will run
+# out of storage. Larger trees, mirrors and caches need additional space.
+AVAILABLE_KB="$(df -Pk "$WORKSPACE" | awk 'NR==2 {print $4}')"
+MIN_FREE_KB=314572800
+if [ "$AVAILABLE_KB" -lt "$MIN_FREE_KB" ]; then
+  echo "ERROR: Need at least 300 GiB free disk; currently available: $((AVAILABLE_KB / 1024 / 1024)) GiB." >&2
+  exit 6
+fi
 
 if [ ! -d "$SRC/.repo" ]; then
   mkdir -p "$SRC"
