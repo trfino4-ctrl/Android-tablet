@@ -48,7 +48,7 @@ jobs:
           $SUDO apt-get install -y --no-install-recommends \
             bc bison build-essential ccache curl flex g++-multilib \
             gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev \
-            lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev \
+            lib32readline-dev lib32z1-dev lz4 libncurses-dev \
             libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync \
             schedtool squashfs-tools unzip x11proto-core-dev xsltproc zip \
             zlib1g-dev python3 python-is-python3
