@@ -16,6 +16,7 @@ jobs:
           echo "Temporary Avrea Linux x64 server started."
           echo "Architecture: $(uname -m)"
           echo "CPU threads: $(nproc)"
+          echo "User: $(id)"
           free -h
           df -h /
 
@@ -33,13 +34,28 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Android build prerequisites
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends             bc bison build-essential ccache curl flex g++-multilib             gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev             lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev             libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync             schedtool squashfs-tools unzip x11proto-core-dev xsltproc zip             zlib1g-dev python3 python-is-python3
-          sudo install -d -m 0755 /usr/local/bin
-          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
-          sudo chmod 0755 /usr/local/bin/repo
-          repo --version
+          set -euxo pipefail
+          if command -v sudo >/dev/null 2>&1; then
+            SUDO=sudo
+          else
+            SUDO=
+          fi
+          echo "Installer identity: $(id)"
+          command -v apt-get
+          $SUDO apt-get update
+          $SUDO apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex g++-multilib \
+            gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev \
+            lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev \
+            libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools unzip x11proto-core-dev xsltproc zip \
+            zlib1g-dev python3 python-is-python3
+          $SUDO install -d -m 0755 /usr/local/bin
+          $SUDO curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
+          $SUDO chmod 0755 /usr/local/bin/repo
+          /usr/local/bin/repo --version
 
       - name: Set up Java 11
         uses: actions/setup-java@v4
