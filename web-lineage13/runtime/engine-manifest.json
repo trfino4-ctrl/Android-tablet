@@ -6,7 +6,7 @@
   "qemuVersion": "8.2.0",
   "target": "aarch64-softmmu",
   "license": "GPL-2.0",
-  "status": "pending_browser_bundle",
+  "status": "compiled",
   "entrypoint": "./engine/qemu-system-aarch64.js",
   "wasm": "./engine/qemu-system-aarch64.wasm",
   "worker": "./engine/qemu-system-aarch64.worker.js",
@@ -18,5 +18,20 @@
   "guestBootVerified": false,
   "apexUi": "original",
   "apexBootManager": "original",
-  "note": "Base QEMU-WASM compilation exists, but browser-ready pthread worker and bundled UEFI firmware are not yet published."
+  "note": "QEMU-WASM JS/WASM, pthread worker and AArch64 EDK2 firmware were compiled and published by GitHub Actions. QEMU runtime --version smoke check runs in an APEX-owned worker when the page loads. LineageOS guest image extraction, QEMU guest boot, Android UI and user input are not yet verified.",
+  "bundlePublished": true,
+  "artifact": {
+    "runId": 51782343107,
+    "artifactId": 17847003062,
+    "artifactName": "apex-qemu-wasm-aarch64",
+    "artifactBytes": 25122491,
+    "sha256": "6739d9bb8d10d50bb7f50a6b70a8454cc4892f755d725f0a1b864c83dcbda88d"
+  },
+  "files": {
+    "javascriptBytes": 401927,
+    "wasmBytes": 69592289,
+    "pthreadWorkerBytes": 6001,
+    "aarch64UefiFirmwareBytes": 67108864,
+    "sha256Manifest": "./engine/SHA256SUMS"
+  }
 }
