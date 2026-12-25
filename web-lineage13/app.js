@@ -8,19 +8,30 @@ const phaseDetail = $("#phase-detail");
 const bootMessage = $("#boot-message");
 const placeholder = $("#display-placeholder");
 const canvas = $("#guest-display");
+const installPanel = $("#image-install");
+const archiveInput = $("#guest-archive");
+const chooseImageButton = $("#choose-image");
+const installMessage = $("#install-message");
 const stages = ["browser", "engine", "image", "guest"];
 const lines = [];
+const OPFS_DIRECTORY = "apex-lineage-22.2";
+const runtimeRoot = new URL("./runtime/", document.baseURI);
+let activeEngine = null;
+let preparedEngine = null;
+let activeQemuModule = null;
+let currentGuest = null;
+let nvramSaveTimer = null;
 
 function log(message) {
   const stamp = new Date().toLocaleTimeString("tr-TR", { hour12: false });
-  lines.push(`[${stamp}] ${String(message)}`);
+  lines.push("[" + stamp + "] " + String(message));
   if (lines.length > 50) lines.shift();
   logNode.textContent = lines.join("\n");
-  logCount.textContent = `${lines.length} satır`;
+  logCount.textContent = lines.length + " satır";
 }
 
 function setStage(name, state) {
-  const element = document.querySelector(`[data-stage="${name}"]`);
+  const element = document.querySelector('[data-stage="' + name + '"]');
   if (element) element.dataset.state = state;
   const index = stages.indexOf(name);
   const segments = document.querySelectorAll(".track-segment");
@@ -41,6 +52,10 @@ function setStatus(title, message, state = "working") {
   phaseDetail.textContent = message;
 }
 
+function installStatus(message) {
+  if (installMessage) installMessage.textContent = message;
+}
+
 function inspectBrowser() {
   let canvas2d = false;
   try { canvas2d = Boolean(document.createElement("canvas").getContext("2d")); }
@@ -52,21 +67,36 @@ function inspectBrowser() {
     sharedMemory: typeof SharedArrayBuffer === "function",
     isolated: window.crossOriginIsolated === true,
     canvas2d,
-    opfs: Boolean(navigator.storage && typeof navigator.storage.getDirectory === "function")
+    opfs: Boolean(navigator.storage && typeof navigator.storage.getDirectory === "function"),
+    serviceWorker: "serviceWorker" in navigator,
+    deflateRaw: typeof DecompressionStream === "function"
   };
 }
 
-const runtimeRoot = new URL("./runtime/", document.baseURI);
+async function ensureServiceWorker() {
+  if (!("serviceWorker" in navigator)) throw new Error("Bu tarayıcı APEX disk deposu için Service Worker desteklemiyor.");
+  await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) {
+    await Promise.race([
+      new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true })),
+      new Promise((resolve) => setTimeout(resolve, 4000))
+    ]);
+  }
+  if (!navigator.serviceWorker.controller) {
+    throw new Error("APEX yerel disk sunucusu etkinleşmedi. Sayfayı bir kez yenileyip tekrar deneyin.");
+  }
+}
 
 async function readJson(path) {
   const response = await fetch(new URL(path, runtimeRoot), { cache: "no-store" });
-  if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
+  if (!response.ok) throw new Error(path + " HTTP " + response.status);
   return response.json();
 }
 
 async function requireAsset(url, label) {
   const response = await fetch(url, { method: "HEAD", cache: "no-store" });
-  if (!response.ok) throw new Error(`${label} bulunamadı (HTTP ${response.status}).`);
+  if (!response.ok) throw new Error(label + " bulunamadı (HTTP " + response.status + ").");
   return url;
 }
 
@@ -98,16 +128,15 @@ async function smokeTestEngine(engine) {
 
   const factory = await moduleFactory(moduleUrl);
   const smokeOutput = [];
-  log("QEMU-WASM modül fabrikası yükleniyor; pthread worker havuzu hazırlanıyor.");
-
+  log("QEMU-WASM başlatıcısı yükleniyor; pthread worker havuzu hazırlanıyor.");
   const module = await factory({
     canvas,
     arguments: ["--version"],
     print: (message) => { smokeOutput.push(String(message)); log(message); },
-    printErr: (message) => log(`QEMU: ${message}`),
+    printErr: (message) => log("QEMU: " + message),
     locateFile: (filename) => new URL(filename, moduleUrl).href,
-    onAbort: (reason) => log(`QEMU abort: ${reason}`),
-    onExit: (code) => log(`QEMU test süreci çıkış kodu: ${code}`)
+    onAbort: (reason) => log("QEMU abort: " + reason),
+    onExit: (code) => log("QEMU test süreci çıkış kodu: " + code)
   });
 
   await new Promise((resolve) => setTimeout(resolve, 250));
@@ -117,66 +146,370 @@ async function smokeTestEngine(engine) {
     throw new Error("QEMU modülü yüklendi ancak --version doğrulaması alınamadı.");
   }
   module.PThread?.terminateAllThreads?.();
-  log(`Motor doğrulandı: ${versionLine}`);
+  log("Motor doğrulandı: " + versionLine);
   return { moduleUrl, wasmUrl, workerUrl, firmwareUrl, firmwareBytes };
 }
 
-async function bootGuest(engine, guest, prepared) {
-  if (!guest.files || !guest.files.vda || !guest.files.vdb) {
-    throw new Error("LineageOS arşivinden vda.qcow2 ve vdb.qcow2 diskleri henüz APEX'e çıkarılmadı.");
+const crcTable = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    table[n] = c >>> 0;
   }
-  if (!Array.isArray(guest.qemuArguments) || guest.qemuArguments.length === 0) {
-    throw new Error("LineageOS için doğrulanmış QEMU başlatma parametreleri bulunmuyor.");
+  return table;
+})();
+
+function crc32Update(crc, bytes) {
+  let value = crc;
+  for (let i = 0; i < bytes.length; i++) value = crcTable[(value ^ bytes[i]) & 0xff] ^ (value >>> 8);
+  return value >>> 0;
+}
+
+function safeNumber(bigValue, label) {
+  const value = Number(bigValue);
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error("ZIP içindeki " + label + " değeri desteklenen aralığın dışında.");
+  return value;
+}
+
+async function locateZipEntries(file) {
+  const tailLength = Math.min(file.size, 65557);
+  const tailStart = file.size - tailLength;
+  const tail = new DataView(await file.slice(tailStart).arrayBuffer());
+  let eocd = -1;
+  for (let i = tail.byteLength - 22; i >= 0; i--) {
+    if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("Seçilen dosyada geçerli ZIP son kaydı bulunamadı.");
+
+  let entryCount = tail.getUint16(eocd + 10, true);
+  let centralSize = tail.getUint32(eocd + 12, true);
+  let centralOffset = tail.getUint32(eocd + 16, true);
+
+  if (entryCount === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) {
+    const locatorAbsolute = tailStart + eocd - 20;
+    const locator = new DataView(await file.slice(locatorAbsolute, locatorAbsolute + 20).arrayBuffer());
+    if (locator.getUint32(0, true) !== 0x07064b50) throw new Error("ZIP64 dizin kaydı bulunamadı.");
+    const zip64Offset = safeNumber(locator.getBigUint64(8, true), "ZIP64 konumu");
+    const zip64 = new DataView(await file.slice(zip64Offset, zip64Offset + 56).arrayBuffer());
+    if (zip64.getUint32(0, true) !== 0x06064b50) throw new Error("ZIP64 merkez dizini geçersiz.");
+    entryCount = safeNumber(zip64.getBigUint64(32, true), "dosya sayısı");
+    centralSize = safeNumber(zip64.getBigUint64(40, true), "dizin boyutu");
+    centralOffset = safeNumber(zip64.getBigUint64(48, true), "dizin başlangıcı");
   }
 
-  const [vdaUrl, vdbUrl] = await Promise.all([
-    requireAsset(new URL(guest.files.vda, runtimeRoot), "LineageOS sistem diski vda"),
-    requireAsset(new URL(guest.files.vdb, runtimeRoot), "LineageOS veri diski vdb")
+  if (centralSize > 32 * 1024 * 1024) throw new Error("ZIP merkez dizini beklenenden büyük.");
+  const centralBuffer = await file.slice(centralOffset, centralOffset + centralSize).arrayBuffer();
+  const view = new DataView(centralBuffer);
+  const decoder = new TextDecoder("utf-8");
+  const found = {};
+  let offset = 0;
+
+  for (let i = 0; i < entryCount && offset + 46 <= view.byteLength; i++) {
+    if (view.getUint32(offset, true) !== 0x02014b50) throw new Error("ZIP merkez dizin kaydı bozuk.");
+    const method = view.getUint16(offset + 10, true);
+    const crc = view.getUint32(offset + 16, true);
+    let compressedSize = view.getUint32(offset + 20, true);
+    let uncompressedSize = view.getUint32(offset + 24, true);
+    const nameLength = view.getUint16(offset + 28, true);
+    const extraLength = view.getUint16(offset + 30, true);
+    const commentLength = view.getUint16(offset + 32, true);
+    let localOffset = view.getUint32(offset + 42, true);
+    const nameStart = offset + 46;
+    const extraStart = nameStart + nameLength;
+    const entryEnd = extraStart + extraLength + commentLength;
+    if (entryEnd > view.byteLength) throw new Error("ZIP dosya kaydı sınır dışına taşıyor.");
+    const name = decoder.decode(new Uint8Array(centralBuffer, nameStart, nameLength));
+    const extra = new DataView(centralBuffer, extraStart, extraLength);
+
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localOffset === 0xffffffff) {
+      let e = 0;
+      while (e + 4 <= extra.byteLength) {
+        const tag = extra.getUint16(e, true);
+        const size = extra.getUint16(e + 2, true);
+        if (e + 4 + size > extra.byteLength) break;
+        if (tag === 0x0001) {
+          let p = e + 4;
+          if (uncompressedSize === 0xffffffff) { uncompressedSize = safeNumber(extra.getBigUint64(p, true), "çıkarılmış dosya boyutu"); p += 8; }
+          if (compressedSize === 0xffffffff) { compressedSize = safeNumber(extra.getBigUint64(p, true), "sıkıştırılmış dosya boyutu"); p += 8; }
+          if (localOffset === 0xffffffff) { localOffset = safeNumber(extra.getBigUint64(p, true), "dosya konumu"); }
+          break;
+        }
+        e += 4 + size;
+      }
+    }
+
+    const normalized = name.replace(/\\/g, "/");
+    if (/\/Data\/vda\.qcow2$/i.test(normalized) || /^vda\.qcow2$/i.test(normalized)) {
+      found.vda = { name, method, crc, compressedSize, uncompressedSize, localOffset };
+    } else if (/\/Data\/vdb\.qcow2$/i.test(normalized) || /^vdb\.qcow2$/i.test(normalized)) {
+      found.vdb = { name, method, crc, compressedSize, uncompressedSize, localOffset };
+    } else if (/\/Data\/efi_vars\.fd$/i.test(normalized) || /^efi_vars\.fd$/i.test(normalized)) {
+      found.efiVars = { name, method, crc, compressedSize, uncompressedSize, localOffset };
+    }
+    offset = entryEnd;
+  }
+
+  const missing = ["vda", "vdb", "efiVars"].filter((key) => !found[key]);
+  if (missing.length) throw new Error("LineageOS ZIP içinde gerekli dosyalar eksik: " + missing.join(", "));
+  return found;
+}
+
+async function extractZipEntry(file, entry, directory, outputName, progressLabel) {
+  if (entry.method !== 0 && entry.method !== 8) throw new Error(outputName + " için desteklenmeyen ZIP sıkıştırma yöntemi: " + entry.method);
+  const localHeader = new DataView(await file.slice(entry.localOffset, entry.localOffset + 30).arrayBuffer());
+  if (localHeader.getUint32(0, true) !== 0x04034b50) throw new Error(outputName + " yerel ZIP başlığı bozuk.");
+  const localNameLength = localHeader.getUint16(26, true);
+  const localExtraLength = localHeader.getUint16(28, true);
+  const dataStart = entry.localOffset + 30 + localNameLength + localExtraLength;
+  const dataEnd = dataStart + entry.compressedSize;
+  const compressed = file.slice(dataStart, dataEnd);
+  let stream = compressed.stream();
+  if (entry.method === 8) {
+    try { stream = stream.pipeThrough(new DecompressionStream("deflate-raw")); }
+    catch { throw new Error("Bu tarayıcı ZIP deflate-raw açmayı desteklemiyor."); }
+  }
+
+  const target = await directory.getFileHandle(outputName, { create: true });
+  const writable = await target.createWritable();
+  const writer = writable.getWriter();
+  const reader = stream.getReader();
+  let written = 0;
+  let crc = 0xffffffff;
+
+  try {
+    while (true) {
+      const result = await reader.read();
+      if (result.done) break;
+      const chunk = result.value;
+      written += chunk.byteLength;
+      crc = crc32Update(crc, chunk);
+      await writer.write(chunk);
+      installStatus(progressLabel + ": " + (written / 1048576).toFixed(0) + " / " + (entry.uncompressedSize / 1048576).toFixed(0) + " MB");
+    }
+    await writer.close();
+  } catch (error) {
+    try { await writer.abort(); } catch {}
+    try { await directory.removeEntry(outputName); } catch {}
+    throw error;
+  }
+
+  const actualCrc = (crc ^ 0xffffffff) >>> 0;
+  if (written !== entry.uncompressedSize || actualCrc !== entry.crc) {
+    try { await directory.removeEntry(outputName); } catch {}
+    throw new Error(outputName + " doğrulaması başarısız (boyut/CRC32 uyuşmuyor).");
+  }
+  log(outputName + " çıkarıldı ve ZIP CRC32 kontrolünden geçti.");
+}
+
+async function installGuestArchive(file) {
+  if (!file || !/\.zip$/i.test(file.name)) throw new Error("LineageOS .zip arşivini seçmelisin.");
+  if (!navigator.storage || typeof navigator.storage.getDirectory !== "function") {
+    throw new Error("Tarayıcı OPFS özel disk depolamasını desteklemiyor.");
+  }
+  if (typeof DecompressionStream !== "function") throw new Error("Tarayıcı ZIP açma API'sini desteklemiyor.");
+
+  const directoryEntries = await locateZipEntries(file);
+  const needed = directoryEntries.vda.uncompressedSize + directoryEntries.vdb.uncompressedSize + directoryEntries.efiVars.uncompressedSize;
+  const estimate = await navigator.storage.estimate();
+  const free = (estimate.quota || 0) - (estimate.usage || 0);
+  if (estimate.quota && needed * 1.05 > free) {
+    throw new Error("Cihazın APEX özel depolama alanı yetersiz. Gerekli yaklaşık " + (needed / 1073741824).toFixed(2) + " GB, boş " + (free / 1073741824).toFixed(2) + " GB.");
+  }
+  try { await navigator.storage.persist(); } catch {}
+
+  const root = await navigator.storage.getDirectory();
+  const directory = await root.getDirectoryHandle(OPFS_DIRECTORY, { create: true });
+  installPanel.hidden = true;
+  setStage("image", "active");
+  setStatus("LineageOS arşivi çıkarılıyor", "Sanal diskler cihazın özel tarayıcı depolamasına akış halinde yazılıyor.");
+  log("ZIP arşivi bulundu: vda, vdb ve EFI NVRAM dosyaları çıkarılıyor.");
+
+  await extractZipEntry(file, directoryEntries.vda, directory, "vda.qcow2", "Sistem diski");
+  await extractZipEntry(file, directoryEntries.vdb, directory, "vdb.qcow2", "Veri diski");
+  await extractZipEntry(file, directoryEntries.efiVars, directory, "efi_vars.fd", "EFI ayarları");
+  log("LineageOS sanal diskleri hazır. ZIP kaynak dosyası APEX tarafından saklanmadı.");
+  installStatus("Diskler hazır; Android otomatik başlatılıyor.");
+}
+
+function qemuGuestArguments() {
+  return [
+    "-machine", "virt,gic-version=max",
+    "-cpu", "max",
+    "-smp", "2",
+    "-m", "2048",
+    "-drive", "if=pflash,unit=0,file=/apex/firmware/edk2-aarch64-code.fd,format=raw,readonly=on",
+    "-drive", "if=pflash,unit=1,file=/apex/guest/efi_vars.fd,format=raw",
+    "-device", "virtio-blk-pci,drive=vda,bootindex=0",
+    "-drive", "file=/apex/guest/vda.qcow2,if=none,id=vda,discard=unmap,detect-zeroes=unmap",
+    "-device", "virtio-blk-pci,drive=vdb,bootindex=1",
+    "-drive", "file=/apex/guest/vdb.qcow2,if=none,id=vdb,discard=unmap,detect-zeroes=unmap",
+    "-device", "virtio-gpu-pci",
+    "-display", "sdl,gl=off",
+    "-device", "qemu-xhci,id=usb-bus",
+    "-device", "usb-tablet,bus=usb-bus.0",
+    "-device", "usb-mouse,bus=usb-bus.0",
+    "-device", "usb-kbd,bus=usb-bus.0",
+    "-device", "virtio-net-pci,netdev=net0",
+    "-netdev", "user,id=net0",
+    "-device", "virtio-serial",
+    "-device", "virtio-rng-pci"
+  ];
+}
+
+async function readLocalGuest(guest) {
+  if (!navigator.storage || typeof navigator.storage.getDirectory !== "function") return null;
+  try {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle(OPFS_DIRECTORY);
+    const [vda, vdb, efiVars] = await Promise.all([
+      directory.getFileHandle("vda.qcow2").then((h) => h.getFile()),
+      directory.getFileHandle("vdb.qcow2").then((h) => h.getFile()),
+      directory.getFileHandle("efi_vars.fd").then((h) => h.getFile())
+    ]);
+    if (!vda.size || !vdb.size || !efiVars.size) return null;
+    return {
+      ...guest,
+      status: "ready",
+      files: { vda: "./guest/vda.qcow2", vdb: "./guest/vdb.qcow2", efiVars: "./guest/efi_vars.fd" },
+      qemuArguments: qemuGuestArguments(),
+      bootVerified: false
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function persistNvram() {
+  if (!activeQemuModule || !activeQemuModule.FS || !navigator.storage) return;
+  try {
+    const bytes = activeQemuModule.FS.readFile("/apex/guest/efi_vars.fd");
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle(OPFS_DIRECTORY, { create: true });
+    const handle = await directory.getFileHandle("efi_vars.fd", { create: true });
+    const writer = await handle.createWritable();
+    await writer.write(bytes);
+    await writer.close();
+  } catch (error) {
+    log("EFI değişkenleri henüz kalıcılaştırılamadı: " + error.message);
+  }
+}
+
+async function bootGuest(engine, guest, prepared) {
+  if (!guest.files || !guest.files.vda || !guest.files.vdb || !guest.files.efiVars) {
+    throw new Error("LineageOS sistem/veri diskleri veya EFI değişken diski bulunamadı.");
+  }
+  const vdaUrl = new URL(guest.files.vda, runtimeRoot);
+  const vdbUrl = new URL(guest.files.vdb, runtimeRoot);
+  const efiVarsUrl = new URL(guest.files.efiVars, runtimeRoot);
+
+  await Promise.all([
+    requireAsset(vdaUrl, "LineageOS sistem diski"),
+    requireAsset(vdbUrl, "LineageOS veri diski"),
+    requireAsset(efiVarsUrl, "EFI değişken diski")
   ]);
+  const efiResponse = await fetch(efiVarsUrl, { cache: "no-store" });
+  if (!efiResponse.ok) throw new Error("EFI değişken diski okunamadı.");
+  const efiVarsBytes = await efiResponse.arrayBuffer();
+
   const factory = await moduleFactory(prepared.moduleUrl);
   placeholder.hidden = true;
+  log("LineageOS diskleri QEMU sanal dosya sistemine bağlanıyor.");
 
   const qemuModule = await factory({
     canvas,
     arguments: guest.qemuArguments,
     print: (message) => log(message),
-    printErr: (message) => log(`QEMU: ${message}`),
+    printErr: (message) => log("QEMU: " + message),
     locateFile: (filename) => new URL(filename, prepared.moduleUrl).href,
     preRun: (module) => {
       module.FS_createPath("/", "apex", true, true);
       module.FS_createPath("/apex", "firmware", true, true);
       module.FS_createPath("/apex", "guest", true, true);
-      module.FS_createDataFile(
-        "/apex/firmware",
-        "edk2-aarch64-code.fd",
-        new Uint8Array(prepared.firmwareBytes),
-        true,
-        false,
-        true
-      );
+      module.FS_createDataFile("/apex/firmware", "edk2-aarch64-code.fd", new Uint8Array(prepared.firmwareBytes), true, false, true);
+      module.FS_createDataFile("/apex/guest", "efi_vars.fd", new Uint8Array(efiVarsBytes), true, true, true);
       module.FS_createLazyFile("/apex/guest", "vda.qcow2", vdaUrl.href, true, false);
       module.FS_createLazyFile("/apex/guest", "vdb.qcow2", vdbUrl.href, true, false);
     },
-    onAbort: (reason) => log(`QEMU abort: ${reason}`)
+    onAbort: (reason) => log("QEMU abort: " + reason)
   });
 
-  log("QEMU başlatıldı; LineageOS açılış çıktısı bekleniyor.");
-  return qemuModule;
+  activeQemuModule = qemuModule;
+  if (nvramSaveTimer) clearInterval(nvramSaveTimer);
+  nvramSaveTimer = setInterval(persistNvram, 30000);
+  window.addEventListener("pagehide", () => { void persistNvram(); }, { once: true });
+  log("QEMU guest başlatıldı; LineageOS açılış çıktısı bekleniyor.");
+}
+
+async function showImageInstall() {
+  installPanel.hidden = false;
+  setStage("image", "bad");
+  setStatus("QEMU motoru hazır · LineageOS arşivi gerekli", "Resmi LineageOS sanal makine ZIP dosyası ilk kurulumda bir kez seçilmeli. Sonraki açılışlarda diskler otomatik bulunur.", "bad");
+  installStatus("İndirdiğin UTM-VM-lineage-22.2 ARM64 ZIP dosyasını seç.");
+}
+
+async function startGuestFromStorage(guest) {
+  currentGuest = guest;
+  installPanel.hidden = true;
+  setStage("image", "done");
+  setStage("guest", "active");
+  setStatus("LineageOS 22.2 başlatılıyor", "QEMU-WASM, UEFI ve yerel sanal diskler hazırlanıyor.");
+  try {
+    await bootGuest(activeEngine, guest, preparedEngine);
+    setStage("guest", "done");
+    statusChip.dataset.state = "ok";
+    statusChip.textContent = "ÇALIŞIYOR";
+    statusTitle.textContent = "QEMU guest çalışıyor";
+    bootMessage.textContent = "Sanal sistem başlatıldı; Android ana ekranı ayrıca doğrulanmalıdır.";
+  } catch (error) {
+    setStage("guest", "bad");
+    setStatus("Android boot sırasında hata", error instanceof Error ? error.message : String(error), "bad");
+    log(error instanceof Error ? error.stack || error.message : String(error));
+  }
+}
+
+async function onArchiveSelected() {
+  const file = archiveInput.files && archiveInput.files[0];
+  if (!file) return;
+  if (chooseImageButton) chooseImageButton.disabled = true;
+  try {
+    await installGuestArchive(file);
+    const guest = await readLocalGuest(activeEngine);
+    if (!guest) throw new Error("Çıkarılan sanal diskler OPFS içinde doğrulanamadı.");
+    await startGuestFromStorage(guest);
+  } catch (error) {
+    installPanel.hidden = false;
+    installStatus(error instanceof Error ? error.message : String(error));
+    setStatus("LineageOS ilk kurulum hatası", error instanceof Error ? error.message : String(error), "bad");
+    log(error instanceof Error ? error.stack || error.message : String(error));
+  } finally {
+    if (chooseImageButton) chooseImageButton.disabled = false;
+    archiveInput.value = "";
+  }
 }
 
 async function autoBoot() {
   log("APEX kendi boot yöneticisini çalıştırdı.");
-  setStage("browser", "active");
-  setStatus("Tarayıcı kontrol ediliyor", "WebAssembly, paylaşımlı bellek, Worker ve güvenli bağlantı inceleniyor.");
-  const browser = inspectBrowser();
-  const required = ["secure", "wasm", "worker", "sharedMemory", "isolated", "canvas2d"];
-  const missing = required.filter((key) => !browser[key]);
-  log(`Tarayıcı: ${JSON.stringify(browser)}`);
+  try {
+    await ensureServiceWorker();
+    log("APEX yerel disk sunucusu aktif.");
+  } catch (error) {
+    setStage("browser", "bad");
+    setStatus("APEX yerel depolaması başlatılamadı", error.message, "bad");
+    log(error.message);
+    return;
+  }
 
+  setStage("browser", "active");
+  setStatus("Tarayıcı kontrol ediliyor", "WebAssembly, paylaşımlı bellek, Worker ve OPFS depolaması inceleniyor.");
+  const browser = inspectBrowser();
+  const required = ["secure", "wasm", "worker", "sharedMemory", "isolated", "canvas2d", "opfs", "deflateRaw"];
+  const missing = required.filter((key) => !browser[key]);
+  log("Tarayıcı: " + JSON.stringify(browser));
   if (missing.length) {
     setStage("browser", "bad");
-    setStatus("Tarayıcı hazır değil", `Eksik özellikler: ${missing.join(", ")}. QEMU-WASM için HTTPS ve COOP/COEP izolasyonu gerekiyor.`, "bad");
-    log(`Gerekli tarayıcı özellikleri eksik: ${missing.join(", ")}`);
+    setStatus("Tarayıcı hazır değil", "Eksik özellikler: " + missing.join(", ") + ". QEMU-WASM için HTTPS ve COOP/COEP izolasyonu gerekiyor.", "bad");
+    log("Gerekli tarayıcı özellikleri eksik: " + missing.join(", "));
     return;
   }
 
@@ -185,10 +518,7 @@ async function autoBoot() {
   let engine;
   let guest;
   try {
-    [engine, guest] = await Promise.all([
-      readJson("engine-manifest.json"),
-      readJson("guest-image-manifest.json")
-    ]);
+    [engine, guest] = await Promise.all([readJson("engine-manifest.json"), readJson("guest-image-manifest.json")]);
   } catch (error) {
     setStage("engine", "bad");
     setStatus("APEX runtime manifesti bulunamadı", error.message, "bad");
@@ -198,15 +528,15 @@ async function autoBoot() {
 
   if (engine.status !== "compiled") {
     setStage("engine", "bad");
-    setStatus("QEMU-WASM derlemesi bekleniyor", `Motorun derleme durumu: ${engine.status}. Otomatik Android açılışı bu aşamada başlatılmadı.`, "bad");
-    log(`Motor durumu: ${engine.status}`);
+    setStatus("QEMU-WASM derlemesi bekleniyor", "Motorun derleme durumu: " + engine.status + ". Android açılışı başlatılmadı.", "bad");
+    log("Motor durumu: " + engine.status);
     return;
   }
 
-  let prepared;
   try {
-    setStatus("QEMU-WASM motoru test ediliyor", "Motor, worker dosyası ve AArch64 UEFI firmware kontrol ediliyor.");
-    prepared = await smokeTestEngine(engine);
+    setStatus("QEMU-WASM motoru test ediliyor", "Motor, pthread worker dosyası ve AArch64 UEFI firmware kontrol ediliyor.");
+    preparedEngine = await smokeTestEngine(engine);
+    activeEngine = engine;
     setStage("engine", "done");
   } catch (error) {
     setStage("engine", "bad");
@@ -215,33 +545,16 @@ async function autoBoot() {
     return;
   }
 
-  setStage("image", "active");
-  if (guest.status !== "ready") {
-    setStage("image", "bad");
-    setStatus("QEMU motoru hazır · LineageOS diski bekleniyor", "QEMU-WASM ve AArch64 UEFI firmware doğrulandı. Android 15 arşivi henüz vda.qcow2 / vdb.qcow2 disklerine çıkarılıp APEX'e bağlanmadı; bu yüzden misafir sistemi başlatmıyoruz.", "bad");
-    log(`LineageOS imajı: ${guest.source} / ${guest.release} · ${guest.status}`);
-    log("Motorun --version testi başarılı; gerçek Android boot henüz doğrulanmadı.");
+  const storedGuest = await readLocalGuest(guest);
+  if (!storedGuest) {
+    await showImageInstall();
     return;
   }
-
-  setStage("image", "done");
-  setStage("guest", "active");
-  setStatus("LineageOS başlatılıyor", "QEMU-WASM motoru, UEFI ve sanal diskler hazırlanıyor.");
-  try {
-    await bootGuest(engine, guest, prepared);
-    setStage("guest", "done");
-    statusChip.dataset.state = "ok";
-    statusChip.textContent = "ÇALIŞIYOR";
-    statusTitle.textContent = "QEMU başlatıldı";
-    bootMessage.textContent = "QEMU guest çalışıyor; Android ana ekranı ayrıca doğrulanmalıdır.";
-    log("QEMU guest çalıştırıldı; Android ana ekranı henüz doğrulanmış değildir.");
-  } catch (error) {
-    setStage("guest", "bad");
-    setStatus("Boot sırasında hata", error instanceof Error ? error.message : String(error), "bad");
-    log(error instanceof Error ? error.stack || error.message : String(error));
-  }
+  await startGuestFromStorage(storedGuest);
 }
 
+if (chooseImageButton) chooseImageButton.addEventListener("click", () => archiveInput.click());
+if (archiveInput) archiveInput.addEventListener("change", () => { void onArchiveSelected(); });
 document.addEventListener("DOMContentLoaded", () => {
   autoBoot().catch((error) => {
     setStatus("APEX boot yöneticisi hata verdi", error instanceof Error ? error.message : String(error), "bad");
