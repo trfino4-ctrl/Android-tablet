@@ -10,7 +10,7 @@ cd /build
 # Keep compile-time C/C++ options separate from Emscripten link settings.
 # The previous build put pthread/ES-module flags in EXTRA_CFLAGS only.
 EXTRA_CFLAGS="-O3 -g -Wno-error=unused-command-line-argument -matomics -mbulk-memory -DNDEBUG -DG_DISABLE_ASSERT -D_GNU_SOURCE"
-EXTRA_LDFLAGS="-pthread -sPTHREAD_POOL_SIZE=4 -sPROXY_TO_PTHREAD=1 -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM -sALLOW_TABLE_GROWTH -sTOTAL_MEMORY=3072MB -sWASM_BIGINT -sMALLOC=mimalloc -sUSE_SDL=2 -sEXPORT_ES6=1 -sEXPORTED_RUNTIME_METHODS=getTempRet0,setTempRet0,addFunction,removeFunction,TTY,FS --js-library=/build/node_modules/xterm-pty/emscripten-pty.js"
+EXTRA_LDFLAGS="-pthread -sPTHREAD_POOL_SIZE=4 -sPROXY_TO_PTHREAD=1 -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM -sALLOW_TABLE_GROWTH -sTOTAL_MEMORY=3072MB -sWASM_BIGINT -sMALLOC=mimalloc -sUSE_SDL=2 -sEXPORT_ES6=1 -sEXPORTED_RUNTIME_METHODS=getTempRet0,setTempRet0,addFunction,removeFunction,TTY,FS"
 
 emconfigure "${QEMU_SOURCE_DIR}/configure" \
   --static \
