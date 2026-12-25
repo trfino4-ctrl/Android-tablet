@@ -1,4 +1,4 @@
-const CACHE_NAME = "apex-lineageos-22-2-shell-v19";
+const CACHE_NAME = "apex-lineageos-22-2-shell-v20";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -12,7 +12,8 @@ const SHELL_FILES = [
 const OPFS_DIRECTORY = "apex-lineage-22.2";
 
 async function serveGuestAsset(request, url) {
-  const filename = url.pathname.endsWith("/vda.qcow2") ? "vda.qcow2"
+  const filename = url.pathname.endsWith("/vda.img") ? "vda.img"
+    : url.pathname.endsWith("/vda.qcow2") ? "vda.qcow2"
     : url.pathname.endsWith("/vdb.qcow2") ? "vdb.qcow2"
     : url.pathname.endsWith("/efi_vars.fd") ? "efi_vars.fd" : null;
   if (!filename) return null;
