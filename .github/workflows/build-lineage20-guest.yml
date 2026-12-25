@@ -2,6 +2,12 @@ name: Start temporary LineageOS 20 build server
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - web-lineage13-mobile
+    paths:
+      - "scripts/build-lineage20-guest.sh"
+      - ".github/workflows/build-lineage20-guest.yml"
 
 permissions:
   contents: read
@@ -48,7 +54,7 @@ jobs:
           $SUDO apt-get install -y --no-install-recommends \
             bc bison build-essential ccache curl erofs-utils flex g++-multilib \
             gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
-            lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
+            lib32ncurses-dev lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
             libncurses-dev libxml2-16 libxml2-utils lz4 lzop pngcrush \
             protobuf-compiler python3-protobuf rsync schedtool squashfs-tools \
             unzip x11proto-core-dev xsltproc xxd zip zlib1g-dev \
