@@ -1,36 +1,30 @@
 # Upstream source and build-input audit
 
-**Reference reviewed:** [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4), tag [v1.1](https://github.com/odiecay/android-tv-ps4/tree/v1.1).
+**Reviewed source:** [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4), tag [v0.1](https://github.com/odiecay/android-tv-ps4/releases/tag/v0.1), commit `11da072529ac7978f79b7f0c28044157cb5d7f98`.
 
-## Findings from the upstream documentation
+## Findings
 
-- Android runtime: Android TV 13 / API 33, based on a separately supplied BRTDTV Android TV x86 image.
-- Kernel: PS4 Linux 6.15.4, with a PS4-specific boot handoff and hardware drivers.
-- Graphics: Mesa/radeonsi with OpenGL ES 3.2 and Vulkan 1.1 documented by upstream.
-- Application execution: native x86 and x86-64 plus an ARM translation component, as described by upstream.
-- Firmware loader coverage includes 11.50–11.52, but upstream states that only firmware 13.52 on a CUH-1102A Fat console has been tested on real hardware.
-- The repository does not contain a complete AOSP/BRTDTV distribution build. The Android system image, base initramfs, graphics binaries, and third-party APK inputs are external.
+- Android base in the released v0.1 package: Android 16 / LineageOS 23.2.
+- Kernel: PS4-specific Linux 7.2.11, with 31 published patches and a released configuration.
+- Loader source contains a firmware-offset case for 11.50 / 11.52.
+- The Android system image is a separate x86_64 **TV** LineageOS input. The image-edit script adds Android TV Home and TV Recommendations plus TV-specific settings changes.
+- The upstream Android full platform is not built from source by this PS4 repository; it adapts externally supplied LineageOS and third-party binaries.
+- The exact base ISO has no public download URL in the upstream provenance file; the released PKG can recover the already-edited TV image, but that is not the requested plain Android system.
+- The upstream v0.1 release was physically tested on CUH-1102A / Aeolia / 13.52. Belize and Baikal paths are included but were not confirmed by the maintainer on physical Slim/Pro hardware.
 
-These are upstream statements, not independent test results from this project.
+## Decision for this project
 
-## License and reuse boundary
+Use the published PS4-specific kernel/boot work as a reference and a pinned CI input. Do not redistribute or relabel the Android TV v0.1 package as plain LineageOS. The remaining platform blocker is a compatible **non-TV LineageOS x86_64 system image** and the work to integrate it with the PS4 kernel, initramfs and graphics stack.
 
-The v1.1 root does not contain a project-wide LICENSE file. Its CONTRIBUTING.md explicitly says there is no single project license yet and asks contributors to preserve attribution and avoid relabeling upstream code.
+The public `mateusseiboth/android_device_pc_x86_64` project is a separate PC/desktop product. It is not being substituted as the final PS4 image because the user explicitly does not want a Linux desktop or a desktop-style PC shell. A product-specific assessment is required before reusing its source.
 
-For that reason, this project currently:
-- does not copy upstream source files or compiled binaries;
-- uses the upstream documentation as an architectural reference;
-- keeps original Kotlin/Compose code in this repository;
-- will require a clear license/provenance decision before any upstream source or binary is redistributed.
+## Repository and licence handling
 
-## Tablet adaptation implications
+Keep upstream source URLs, commit pins, checksums and licence notices with every reused component. Do not copy upstream binaries, proprietary apps, signing keys or private data into this repository without a verified redistribution basis. Kernel source retains its applicable licence notices.
 
-The first launcher APK is independent of the PS4 boot chain. It can be built and unit-tested on GitHub Actions, but that does not make it a tablet ROM.
+## Validation boundary
 
-The later system integration must determine how to replace or configure the Android HOME activity while preserving:
-- the existing kernel and GoldHEN handoff;
-- Android userdata and package state;
-- graphics, Wi-Fi, Bluetooth, audio, and controller services;
-- a recovery route back to the original Android TV launcher/runtime.
-
-No Android system image, Google APK, firmware binary, private signing key, or proprietary asset is included in this repository.
+- Kernel CI proves that the pinned kernel sources can compile in the configured runner.
+- It does not prove boot on CUH-2016 / 11.50.
+- A valid PKG does not prove the console will boot it.
+- A console boot test requires device logs from the exact CUH model, firmware and hardware revision.

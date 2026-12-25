@@ -1,0 +1,53 @@
+{
+  "project": "LineageOS 23.2 / Android 16 for PS4 Slim",
+  "target": {
+    "console_model": "PS4 Slim CUH-2016",
+    "firmware": "11.50",
+    "goldhen_active": true,
+    "southbridge": "Belize (user-reported; unverified)",
+    "wifi_bluetooth_sdio": "unknown"
+  },
+  "os": {
+    "name": "LineageOS",
+    "version": "23.2",
+    "android_version": "16",
+    "architecture": "x86_64",
+    "interface": "standard Android / LineageOS UI; not Android TV; not desktop shell",
+    "extra_store_bundle": false
+  },
+  "ps4_reference": {
+    "repository": "odiecay/android-tv-ps4",
+    "tag": "v0.1",
+    "commit": "11da072529ac7978f79b7f0c28044157cb5d7f98",
+    "kernel_release": "7.2.11-androidtv-ps4-a16+",
+    "kernel_archive": "linux-7.2.11-androidtv-ps4-v0.1.tar.xz",
+    "kernel_archive_size_bytes": 193366428,
+    "kernel_archive_sha256": "b2502bbaf7d3e35a3f9b74c85a46f852c28dcdeb2275bac5a92d0f264bfff2dc",
+    "kernel_config_sha256": "d66fc14ed6f859c3c002e17a70053d3895e7f64b999cc01ea31920e605634fd0",
+    "kernel_release_commit": "7aa4e549a1e18bdf34534fd3c2fada10b2d9bb81",
+    "firmware_11_50_loader_entry_present": true
+  },
+  "reference_package": {
+    "filename": "Android-TV-for-PS4-16-v0.1.pkg",
+    "size_bytes": 3166371840,
+    "sha256": "7a930b70d4eef5c9c3e48db7e18db5e803a43d190b4176bb41120da7d7a1ad2f",
+    "final_deliverable": false,
+    "reason": "The package uses a LineageOS x86_64 TV image and Android TV interface."
+  },
+  "validation": {
+    "maintainer_tested_hardware": "CUH-1102A / Aeolia / firmware 13.52",
+    "cuh_2016_firmware_11_50_boot_confirmed": false,
+    "belize_physical_slim_test_confirmed": false,
+    "non_tv_lineageos_system_image_obtained": false,
+    "complete_pkg_built": false,
+    "console_boot_tested": false
+  },
+  "release_gates": [
+    "build and validate pinned Linux 7.2.11 PS4 kernel",
+    "verify southbridge and Wi-Fi/Bluetooth SDIO IDs",
+    "obtain/build matching non-TV LineageOS x86_64 system image",
+    "integrate PS4 initramfs, graphics, input, audio and storage",
+    "build and structurally validate a separate test PKG",
+    "test on CUH-2016 / 11.50 without formatting or repartitioning the PS4 drive"
+  ]
+}

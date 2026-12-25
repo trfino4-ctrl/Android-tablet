@@ -1,69 +1,53 @@
-# APEX Android 13 for PS4 Slim
+# LineageOS 23.2 (Android 16) for PS4 Slim
 
-**Target:** PS4 Slim CUH-2016 · GoldHEN 11.50 · reported Belize southbridge · Android 13 (API 33)
+**Target:** PS4 Slim CUH-2016 · GoldHEN 11.50 · Belize (reported, not yet verified)
 
-This branch is ROM-first. The goal is to take the existing Android 13 PS4 distribution as the bootable base, validate it on the target console, and then adapt its interface toward a landscape tablet experience. This is not an Android emulator or a launcher-only replacement for the operating system.
+The goal is a normal LineageOS Android interface on PS4. The visible system must not be Android TV, a Linux desktop, or a store bundle. The PS4-specific Linux kernel and boot handoff remain underneath Android because LineageOS runs on the Linux kernel.
 
-## Fixed base
+## Current engineering status
 
-- Upstream project: [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4)
-- Release: **v1.1-b132**
-- Android: **13 / API 33**, based on BRTDTV Android TV x86
-- PS4 Linux kernel: **6.15.4**
-- Installer: `Android-TV-for-PS4-1.1-b132.pkg`
-- Published size: **3,123,380,224 bytes**
-- Published SHA-256: `092b97255e12e6a6fbe4049b170c3a32acf0c9ecf2b6574c46deb48d8ae67286`
+This branch is at the **port preparation and kernel-CI stage**. It does not contain a bootable LineageOS image or an installable PKG yet.
 
-The published package is the reference runtime, not a source tree that can be rebuilt from scratch. The upstream build requires the exact external Android system image, initramfs, graphics libraries and bundled app assets extracted from the published package. Do not silently substitute other Android images or binaries.
+The public PS4 Android 16 v0.1 release is useful because it publishes PS4 boot/launcher sources and a pinned Linux 7.2.11 kernel source. Its Android base is LineageOS 23.2, but the released product is explicitly an **Android TV** build: it uses an x86_64 TV image and adds Android TV Home / TV Recommendations. That package is not our deliverable and must not be renamed or presented as plain LineageOS.
 
-## Target hardware and known uncertainty
+## Target platform
 
-The user's console is **PS4 Slim CUH-2016 with GoldHEN 11.50**. The user reports a **Belize southbridge**; confirm this from device diagnostics before choosing the final hardware path. The Wi-Fi/Bluetooth chipset remains unknown until its SDIO IDs are read.
+- Android: **LineageOS 23.2 / Android 16**
+- Architecture: x86_64
+- PS4 kernel base: upstream PS4 Android 16 v0.1 kernel source, Linux 7.2.11
+- Console: PS4 Slim CUH-2016
+- Firmware: 11.50
+- GoldHEN: active (user-reported)
+- Southbridge: Belize (user-reported; device confirmation still required)
+- Wi-Fi / Bluetooth: exact SDIO chipset unknown
 
-The upstream b132 firmware list includes 11.50–11.52 and the build includes a Belize path. However, its only maintainer-confirmed full-console test is a fat CUH-1102A on firmware 13.52. Belize Slim support is included/reported, but CUH-2016 / 11.50 has not been confirmed to boot. Do not claim success until an actual boot is reported.
+The upstream v0.1 loader source contains an 11.50/11.52 firmware-offset selection. This is source-level coverage, not proof that this console has booted. The v0.1 maintainer's physical release testing was on a CUH-1102A / Aeolia / 13.52; Belize paths were included but were not confirmed by the maintainer on a physical Slim/Pro.
 
-## Project rules
+## Product rules
 
-1. Keep Android **13** as the only target version.
-2. Preserve the upstream base and its exact runtime hashes.
-3. Verify the reported Belize southbridge and identify the Wi-Fi chip from upstream diagnostic logs.
-4. First prove an unmodified b132 boot on CUH-2016 / 11.50. Only then change tablet UX.
-5. Keep a recoverable path back to the normal PS4 system; never repartition or format the console drive as part of this adaptation.
-6. Treat Google Play as un-certified: test Google sign-in and Play Store behavior on-device; do not promise every app or DRM service.
-7. A successful CI build, PKG structure check, or checksum is not proof of a successful console boot.
+1. Ship plain LineageOS Android UI only. No Android TV home, TV app bundle, PC desktop shell, or extra store bundle.
+2. Keep the PS4 kernel, display/GPU support, storage, controller and GoldHEN handoff matched to the target hardware.
+3. Build from pinned sources and publish checksums and test evidence.
+4. Do not format, repartition or overwrite the PS4 internal drive for this port.
+5. A kernel build, GitHub Actions green check, or PKG structure validation is not a successful console boot.
 
-## Tablet adaptation target
+## Build stages
 
-After the base boot is proven, adapt the Android 13 system toward:
-- Landscape tablet home and app drawer.
-- DualShock 4, keyboard and mouse navigation (the PS4 has no built-in touchscreen).
-- Tablet-style settings, quick settings and notifications where the base permits.
-- APK sideloading and explicit app compatibility feedback.
-- Google Play Store and Play Services only to the extent the existing Android 13 base supports them.
-
-A launcher APK alone does not transform Android TV into a full tablet OS. System UI, framework overlays, input behavior and package compatibility need separate validation against the actual Android system image.
-
-## Automated validation
-
-The branch now has a GitHub Actions workflow at `.github/workflows/android13-kernel-ci.yml`. It checks out the pinned upstream v1.1 source, runs its host regression tests, and compiles the pinned PS4 Linux kernel. Its artifact is a kernel-validation output only: it is **not** a complete Android system, installable PKG, or proof that this console boots.
-
-The full PKG build still requires the exact external Android system image, initramfs, graphics binaries and bundled APK assets extracted from the verified upstream package. Those inputs are hash-pinned upstream; this project must not substitute guessed or unrelated binaries.
-
-## Current milestone
-
-- [x] Lock the requested Android version and upstream release.
-- [x] Confirm target model and firmware from the user.
-- [x] Record user-reported Belize southbridge.
-- [x] Create a dedicated branch for CUH-2016 / 11.50.
-- [ ] Verify Belize from device diagnostics and identify Wi-Fi chipset.
-- [ ] Verify the exact b132 PKG checksum on the downloaded file.
-- [ ] Test the unmodified Android 13 base on the target console.
-- [ ] Capture boot logs and confirm display, storage, input, networking and audio.
-- [ ] Begin tablet system-interface adaptation only after the base boot succeeds.
+- [x] Record the target model, firmware and requested OS.
+- [x] Identify the public PS4 Android 16 v0.1 source and kernel release.
+- [x] Confirm that the v0.1 loader source contains an 11.50 firmware entry.
+- [x] Document why the published v0.1 Android TV system is not the final OS.
+- [ ] Verify the actual southbridge and Wi-Fi / Bluetooth chipset.
+- [ ] Build and validate the pinned PS4 Linux 7.2.11 kernel in GitHub Actions.
+- [ ] Obtain/build a matching **non-TV** LineageOS x86_64 system image.
+- [ ] Integrate Android init, graphics, audio, input and storage with the PS4 kernel/initramfs.
+- [ ] Build a separate test PKG and validate it without touching the normal PS4 system.
+- [ ] Test boot and core hardware on the actual CUH-2016 / 11.50 console.
 
 ## References
 
-- [Upstream compatibility matrix](https://github.com/odiecay/android-tv-ps4/blob/main/docs/COMPATIBILITY.md)
-- [Upstream hardware support and southbridge identification](https://github.com/odiecay/android-tv-ps4/blob/main/docs/HARDWARE.md)
-- [Upstream build inputs and reproducibility limits](https://github.com/odiecay/android-tv-ps4/blob/main/docs/BUILD.md)
-- [Upstream v1.1 release](https://github.com/odiecay/android-tv-ps4/releases/tag/v1.1)
+- [PS4 Android 16 v0.1 source and release](https://github.com/odiecay/android-tv-ps4/releases/tag/v0.1)
+- [v0.1 build guide](https://github.com/odiecay/android-tv-ps4/blob/v0.1/releases/android16/BUILD.md)
+- [v0.1 hardware status](https://github.com/odiecay/android-tv-ps4/blob/v0.1/releases/android16/STATUS.md)
+- [11.50 loader source entry](https://github.com/odiecay/android-tv-ps4/blob/v0.1/releases/release-1.0/loader-source/linux/magic.h)
+- [PS4 kernel source archive](https://github.com/odiecay/android-tv-ps4/releases/download/v0.1/linux-7.2.11-androidtv-ps4-v0.1.tar.xz)

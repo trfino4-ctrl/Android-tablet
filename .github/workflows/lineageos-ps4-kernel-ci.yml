@@ -1,0 +1,96 @@
+name: LineageOS PS4 Android 16 kernel validation
+
+on:
+  push:
+    branches:
+      - lineageos-android16-cuh2016-1150
+    paths:
+      - ".github/workflows/lineageos-ps4-kernel-ci.yml"
+      - "config/lineageos-android16-ps4.json"
+      - "docs/**"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ps4-kernel:
+    name: Build pinned PS4 Linux 7.2.11 kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      UPSTREAM_COMMIT: 11da072529ac7978f79b7f0c28044157cb5d7f98
+      KERNEL_ARCHIVE_URL: https://github.com/odiecay/android-tv-ps4/releases/download/v0.1/linux-7.2.11-androidtv-ps4-v0.1.tar.xz
+      KERNEL_ARCHIVE_SHA256: b2502bbaf7d3e35a3f9b74c85a46f852c28dcdeb2275bac5a92d0f264bfff2dc
+      KERNEL_CONFIG_URL: https://raw.githubusercontent.com/odiecay/android-tv-ps4/11da072529ac7978f79b7f0c28044157cb5d7f98/releases/android16/kernel/config
+      KERNEL_CONFIG_SHA256: d66fc14ed6f859c3c002e17a70053d3895e7f64b999cc01ea31920e605634fd0
+    steps:
+      - name: Check out this port branch
+        uses: actions/checkout@v4
+
+      - name: Install kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential flex kmod libelf-dev libssl-dev make perl python3 rsync xz-utils zstd
+
+      - name: Download and verify pinned upstream kernel source
+        run: |
+          mkdir -p build/downloads build/kernel-src out
+          curl -fL --retry 3 --retry-all-errors "$KERNEL_ARCHIVE_URL" -o build/downloads/kernel.tar.xz
+          echo "$KERNEL_ARCHIVE_SHA256  build/downloads/kernel.tar.xz" | sha256sum -c -
+          curl -fL --retry 3 --retry-all-errors "$KERNEL_CONFIG_URL" -o build/kernel.config
+          echo "$KERNEL_CONFIG_SHA256  build/kernel.config" | sha256sum -c -
+          tar -xJf build/downloads/kernel.tar.xz -C build/kernel-src --strip-components=1
+          test -s build/kernel-src/Makefile
+          cp build/kernel.config build/kernel-src/.config
+
+      - name: Configure and verify kernel release
+        run: |
+          make -C build/kernel-src LOCALVERSION=+ olddefconfig
+          KERNEL_RELEASE="$(make -s -C build/kernel-src LOCALVERSION=+ kernelrelease)"
+          echo "Kernel release: $KERNEL_RELEASE"
+          test "$KERNEL_RELEASE" = "7.2.11-androidtv-ps4-a16+"
+          echo "$KERNEL_RELEASE" > out/KERNEL_RELEASE.txt
+
+      - name: Compile kernel and modules
+        run: |
+          make -C build/kernel-src LOCALVERSION=+ -j2 bzImage modules
+          test -s build/kernel-src/arch/x86/boot/bzImage
+          mkdir -p out/modules-root
+          make -C build/kernel-src LOCALVERSION=+ modules_install INSTALL_MOD_PATH="$GITHUB_WORKSPACE/out/modules-root"
+          test -d "out/modules-root/lib/modules/$(cat out/KERNEL_RELEASE.txt)"
+          cp build/kernel-src/arch/x86/boot/bzImage out/bzImage
+          cp build/kernel-src/.config out/kernel.config
+          cp build/kernel-src/System.map out/System.map
+          if [ -f build/kernel-src/Module.symvers ]; then cp build/kernel-src/Module.symvers out/Module.symvers; fi
+          sha256sum out/bzImage | tee out/SHA256SUMS
+          {
+            echo "Target: PS4 Slim CUH-2016 / GoldHEN 11.50 (hardware boot unverified)"
+            echo "Upstream project: odiecay/android-tv-ps4"
+            echo "Upstream tag: v0.1"
+            echo "Upstream commit: $UPSTREAM_COMMIT"
+            echo "Kernel release: $(cat out/KERNEL_RELEASE.txt)"
+            echo "Kernel archive SHA256: $KERNEL_ARCHIVE_SHA256"
+            echo "Kernel config SHA256: $KERNEL_CONFIG_SHA256"
+            echo "Scope: kernel and modules only; no Android system image or PKG was built."
+            echo "A successful CI build is not proof of a successful PS4 boot."
+          } > out/BUILD-INFO.txt
+          tar -C out/modules-root -cJf out/kernel-modules.tar.xz lib/modules
+
+      - name: Upload kernel validation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineageos-ps4-linux-7.2.11-validation
+          path: |
+            out/bzImage
+            out/kernel.config
+            out/System.map
+            out/Module.symvers
+            out/KERNEL_RELEASE.txt
+            out/SHA256SUMS
+            out/BUILD-INFO.txt
+            out/kernel-modules.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
