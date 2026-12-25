@@ -49,13 +49,15 @@ while IFS=' ' read -r expected name _; do
     target="$ROOT/$name"
     marker="$target.verified"
     part="$target.apex-next"
-    backup="$target.apex-previous"
 
     [ -s "$source" ] || fail "Required payload file is missing or empty: $name."
     mkdir -p "${target%/*}"
 
     source_size=$(wc -c < "$source" | tr -d '[:space:]')
     [ -n "$source_size" ] || fail "Could not read the size of $name."
+    if [ -L "$target" ] || { [ -e "$target" ] && [ ! -f "$target" ]; }; then
+        fail "Existing target is not a regular file; refusing to replace it: $target."
+    fi
     if [ -f "$target" ]; then
         target_size=$(wc -c < "$target" | tr -d '[:space:]')
         target_mtime=$(stat -c '%Y' "$target")
@@ -90,13 +92,10 @@ while IFS=' ' read -r expected name _; do
         [ "$part_hash" = "$expected" ] || fail "Copy verification failed for $name; the .apex-next file was preserved."
     fi
 
-    if [ -e "$target" ]; then
-        [ ! -e "$backup" ] || fail "Previous-version backup already exists for $name; refusing to overwrite it."
-        mv "$target" "$backup"
-    fi
-    if ! mv "$part" "$target"; then
-        [ ! -e "$backup" ] || mv "$backup" "$target"
-        fail "Could not commit $name."
+    # The verified staging file is in the same directory, so rename it over
+    # the previous immutable payload atomically. Userdata is a separate file.
+    if ! mv -f "$part" "$target"; then
+        fail "Could not atomically commit $name; the previous payload was left in place."
     fi
 
     target_size=$(wc -c < "$target" | tr -d '[:space:]')
