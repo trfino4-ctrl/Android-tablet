@@ -151,7 +151,11 @@ async function smokeTestEngine(engine) {
     });
     worker.addEventListener("error", (event) => {
       clearTimeout(timeout);
-      reject(new Error(event.message || "QEMU test Worker açılamadı."));
+      reject(new Error("QEMU test Worker hatası: " + describeWorkerError(event)));
+    });
+    worker.addEventListener("messageerror", (event) => {
+      clearTimeout(timeout);
+      reject(new Error("QEMU test Worker mesajı çözümlenemedi: " + describeWorkerError(event)));
     });
     worker.postMessage({ type: "SMOKE_TEST", moduleUrl: moduleUrl.href });
   }).finally(() => worker.terminate());
