@@ -50,6 +50,40 @@ EOF
 
 repo sync -c --prune --force-sync --fail-fast --retry-fetches=8 -j "$SYNC_JOBS"
 
+# The Android 13 virtio-common ESP installer expects rEFInd prebuilts at
+# prebuilts/bootmgr/rEFInd. The checked-out LineageOS prebuilt project does
+# not provide this rEFInd tree, so stage the pinned upstream ARM64 EFI files.
+REFIND_VERSION="0.14.2"
+REFIND_ARCHIVE="refind-bin-gnuefi-${REFIND_VERSION}.zip"
+REFIND_SHA256="f0f90fcc6d879d3d5d85f5b1480a4f45e9ae61821d0c81bd3adba01319075e83"
+REFIND_TMP="$(mktemp -d)"
+trap 'rm -rf "$REFIND_TMP"' EXIT
+curl --fail --location --retry 5 --retry-all-errors \
+  "https://downloads.sourceforge.net/project/refind/${REFIND_VERSION}/${REFIND_ARCHIVE}" \
+  -o "$REFIND_TMP/$REFIND_ARCHIVE"
+printf '%s  %s\\n' "$REFIND_SHA256" "$REFIND_TMP/$REFIND_ARCHIVE" | sha256sum --check -
+unzip -q "$REFIND_TMP/$REFIND_ARCHIVE" -d "$REFIND_TMP/unpacked"
+REFIND_EFI="$(find "$REFIND_TMP/unpacked" -type f -path '*/refind/refind_aa64.efi' -print -quit)"
+[ -n "$REFIND_EFI" ] || { echo "ERROR: rEFInd archive has no refind_aa64.efi." >&2; exit 11; }
+REFIND_ROOT="$(dirname "$(dirname "$REFIND_EFI")")"
+test -f "$REFIND_ROOT/refind/drivers_aa64/ext4_aa64.efi" || {
+  echo "ERROR: rEFInd archive has no ARM64 ext4 EFI driver." >&2
+  exit 12
+}
+test -d "$REFIND_ROOT/refind/icons" || {
+  echo "ERROR: rEFInd archive has no icons directory." >&2
+  exit 13
+}
+REFIND_LICENSE="$(find "$REFIND_ROOT" -maxdepth 1 -type f \\( -iname 'LICENSE.txt' -o -iname 'LICENSE' \\) -print -quit)"
+[ -n "$REFIND_LICENSE" ] || { echo "ERROR: rEFInd license file is missing." >&2; exit 14; }
+mkdir -p prebuilts/bootmgr/rEFInd
+cp -a "$REFIND_ROOT/refind" prebuilts/bootmgr/rEFInd/
+cp "$REFIND_LICENSE" prebuilts/bootmgr/rEFInd/LICENSE.txt
+echo "Verified rEFInd ${REFIND_VERSION} ARM64 EFI payload:"
+sha256sum \
+  prebuilts/bootmgr/rEFInd/refind/refind_aa64.efi \
+  prebuilts/bootmgr/rEFInd/refind/drivers_aa64/ext4_aa64.efi
+
 if [ ! -f "build/envsetup.sh" ]; then
   echo "ERROR: build/envsetup.sh is missing after repo sync." >&2
   echo "Workspace: $PWD" >&2
