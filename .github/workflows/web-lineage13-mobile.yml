@@ -8,9 +8,12 @@ on:
       - "web-lineage13/**"
       - "config/web-lineage20-arm64.json"
       - "docs/WEB-LINEAGE13-MOBILE.md"
+      - "docs/MOBILE-GAME-COMPATIBILITY.md"
       - "scripts/check-web-lineage13.mjs"
+      - "scripts/build-lineage20-guest.sh"
       - ".gitmodules"
       - ".github/workflows/web-lineage13-mobile.yml"
+      - ".github/workflows/build-lineage20-guest.yml"
   pull_request:
     branches:
       - web-lineage13-mobile
@@ -33,13 +36,17 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Check JavaScript syntax
-        run: node --check web-lineage13/app.js && node --check web-lineage13/sw.js
+      - name: Check JavaScript and shell syntax
+        run: |
+          node --check web-lineage13/app.js
+          node --check web-lineage13/sw.js
+          node --check scripts/check-web-lineage13.mjs
+          bash -n scripts/build-lineage20-guest.sh
 
       - name: Validate Android 13 target and browser requirements
         run: node scripts/check-web-lineage13.mjs
 
-      - name: Verify submodule checkout
+      - name: Verify pinned runtime submodule
         run: |
           git submodule status --recursive
           test -d third_party/wasmdroid/unkernel
