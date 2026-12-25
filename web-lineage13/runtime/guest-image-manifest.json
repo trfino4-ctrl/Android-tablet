@@ -20,5 +20,10 @@
   "note": "Upstream documentation confirms the two qcow2 drive names and EFI variables file. The archive is not yet extracted or hosted as browser-readable disk assets. The writable EFI variables disk must be preserved per user session; do not generate a fake one.",
   "qemuArguments": [],
   "files": null,
-  "bootVerified": false
+  "bootVerified": false,
+  "diskPolicy": {
+    "baseImages": "read-only, lazy byte-range access",
+    "writableSession": "QEMU temporary qcow2 snapshot for vda and vdb",
+    "persistence": "EFI NVRAM is periodically saved to OPFS; guest disk writes are session-only until a persistent overlay is added"
+  }
 }
