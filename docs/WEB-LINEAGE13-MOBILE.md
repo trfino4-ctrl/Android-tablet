@@ -29,11 +29,11 @@ The previous assumption that the LineageOS ARM64 virtio board starts only at And
   - branch: `lineage-20`
   - pinned commit: `f9203c01a4bbb7336c7ee7dc829ffac88880afec`
 
-The product makefile is `lineage_virtio_arm64only`; its board is ARM64-only and inherits the VirtIO common device configuration. This provides a real Android 13 guest board, so a custom virtual device tree is not required.
+The product makefile is `lineage_virtio_arm64only`; its board is ARM64-only and inherits the VirtIO common device configuration. Both repositories are pinned directly into the local manifest because their only Android 13 branch is `lineage-20`, not the main manifest's `lineage-20.0`.
 
 ## Android 13 guest build
 
-The source build uses the LineageOS manifest branch `lineage-20`, product `virtio_arm64only`, user build type, and attempts to produce:
+The source build uses the LineageOS manifest branch `lineage-20.0`, product `virtio_arm64only`, and user build type. The two VirtIO device repositories expose only the `lineage-20` branch, so the build script pins their verified Android 13 commits in `.repo/local_manifests/virtio-arm64only.xml`. `repo init` and `repo sync` both run from the dedicated source directory (not the project checkout root). The build attempts to produce:
 - UTM/QEMU VM bundle (`vm-utm-zip`)
 - Recovery-flashable OTA (`otapackage`)
 
