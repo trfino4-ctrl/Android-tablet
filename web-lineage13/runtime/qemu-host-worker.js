@@ -130,6 +130,7 @@ async function boot(data) {
     printErr: (message) => emitLog("QEMU: " + message),
     locateFile: (filename) => new URL(filename, data.moduleUrl).href,
     onAbort: (reason) => emit("ERROR", { message: "QEMU aborted: " + String(reason) }),
+    onExit: (status) => emit("GUEST_EXIT", { status: Number(status) }),
     preRun: (module) => {
       // QEMU creates temporary copy-on-write overlays under /var/tmp when snapshot=on.
       // Emscripten does not guarantee this directory exists in its virtual filesystem.

@@ -357,7 +357,7 @@ function qemuGuestArguments(vdaFileName = "vda.qcow2", vdaFormat = "qcow2") {
     "-machine", "virt,gic-version=max",
     "-cpu", "max",
     "-smp", "2",
-    "-m", "2048",
+    "-m", "2047",
     "-drive", "if=pflash,unit=0,file=/apex/firmware/edk2-aarch64-code.fd,format=raw,readonly=on",
     "-drive", "if=pflash,unit=1,file=/apex/guest/efi_vars.fd,format=raw",
     "-device", "virtio-blk-pci,drive=vda,bootindex=0",
@@ -437,6 +437,14 @@ async function bootGuest(engine, guest, prepared) {
     const data = event.data || {};
     if (data.type === "LOG") log(data.message);
     if (data.type === "NVRAM_SAVED") log("EFI değişkenleri OPFS'ye kaydedildi.");
+    if (data.type === "GUEST_EXIT") {
+      const exitStatus = Number(data.status);
+      log("QEMU ana işlemi çıktı kodu: " + exitStatus + ".");
+      if (exitStatus !== 0) {
+        setStage("guest", "bad");
+        setStatus("QEMU guest kapandı", "QEMU ana işlemi hata koduyla sonlandı: " + exitStatus + ".", "bad");
+      }
+    }
     if (data.type === "ERROR") {
       log("QEMU Worker hatası: " + data.message);
       setStage("guest", "bad");
@@ -456,6 +464,7 @@ async function bootGuest(engine, guest, prepared) {
     setStatus("QEMU Worker mesaj hatası", detail, "bad");
   });
   placeholder.hidden = true;
+  log("QEMU guest RAM: 2047 MB (WASM32 üst sınırı).");
   log("QEMU-WASM bu derlemede ağ backend’i içermiyor; LineageOS ağsız başlatılıyor.");
   log("QEMU ayrı Worker içinde başlatılıyor; sanal diskler aralık istekleriyle okunacak.");
 
