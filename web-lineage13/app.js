@@ -339,7 +339,6 @@ async function installGuestArchive(file) {
 
   const root = await navigator.storage.getDirectory();
   const directory = await root.getDirectoryHandle(OPFS_DIRECTORY, { create: true });
-  installPanel.hidden = true;
   setStage("image", "active");
   setStatus("LineageOS arşivi çıkarılıyor", "Sanal diskler cihazın özel tarayıcı depolamasına akış halinde yazılıyor.");
   log("ZIP arşivi bulundu: vda, vdb ve EFI NVRAM dosyaları çıkarılıyor.");
@@ -490,7 +489,6 @@ async function showImageInstall() {
 
 async function startGuestFromStorage(guest) {
   currentGuest = guest;
-  installPanel.hidden = true;
   setStage("image", "done");
   setStage("guest", "active");
   setStatus("LineageOS 22.2 başlatılıyor", "QEMU-WASM, UEFI ve yerel sanal diskler hazırlanıyor.");
