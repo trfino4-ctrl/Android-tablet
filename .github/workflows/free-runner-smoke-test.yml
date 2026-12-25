@@ -1,0 +1,30 @@
+name: Free GitHub Runner Smoke Test
+
+on:
+  push:
+    branches:
+      - web-lineage13-mobile
+    paths:
+      - .github/workflows/free-runner-smoke-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check free runner
+        run: |
+          echo "Runner: GitHub-hosted ubuntu-latest"
+          echo "Architecture: $(uname -m)"
+          echo "CPU threads: $(nproc)"
+          echo "Memory:"
+          free -h
+          echo "Disk:"
+          df -h /
+          echo "OS:"
+          cat /etc/os-release
+          echo "Free runner smoke test passed."
