@@ -32,7 +32,8 @@ function validAssetManifest(manifest) {
     && Array.isArray(asset.chunks) && asset.chunks.length > 0
     && asset.chunks.every((chunk) => Number.isSafeInteger(chunk.offset)
       && Number.isSafeInteger(chunk.length) && chunk.offset >= 0
-      && chunk.length > 0 && /^[a-f0-9]{64}$/i.test(chunk.sha256))
+      && chunk.length > 0 && chunk.offset + chunk.length <= asset.size
+      && /^[a-f0-9]{64}$/i.test(chunk.sha256))
   );
 }
 
@@ -64,6 +65,12 @@ async function prepareRuntimeChunk(asset, chunk, fileHandle, signal) {
   });
   if (!(response.status === 206 || (response.status === 200 && chunk.offset === 0 && chunk.length === asset.size))) {
     throw new Error(`${asset.id}: sunucu byte-range isteğini kabul etmedi (HTTP ${response.status}).`);
+  }
+  if (response.status === 206) {
+    const expectedRange = `bytes ${chunk.offset}-${end}/${asset.size}`;
+    if (response.headers.get("Content-Range") !== expectedRange) {
+      throw new Error(`${asset.id}: sunucunun Content-Range başlığı beklenen aralıkla eşleşmiyor.`);
+    }
   }
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength !== chunk.length) throw new Error(`${asset.id}: parça boyutu uyuşmuyor.`);
@@ -131,6 +138,9 @@ async function prepareRuntimePackage() {
   let done = 0, cached = 0, downloaded = 0;
   const controller = new AbortController();
   try {
+    if (typeof navigator.storage.persist === "function") {
+      try { await navigator.storage.persist(); } catch { /* Persistence is best-effort. */ }
+    }
     const root = await navigator.storage.getDirectory();
     for (const { asset, chunk } of chunks) {
       const file = await getRuntimeFile(root, runtimeManifest.release, asset.id);
