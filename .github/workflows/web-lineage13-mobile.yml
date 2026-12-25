@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify-apex-shell:
@@ -37,3 +37,21 @@ jobs:
           node --check scripts/check-web-lineage13.mjs
       - name: Validate APEX ownership boundaries and boot policy
         run: node scripts/check-web-lineage13.mjs
+
+  mirror-lineage-image:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Mirror LineageOS image to GitHub')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download upstream LineageOS 22.2 ARM64 image
+        run: |
+          curl --fail --location --retry 5 --retry-all-errors \
+            "https://github.com/jqssun/android-lineage-qemu/releases/download/v2025.10.11/UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip" \
+            --output lineageos-22.2-arm64.zip
+          echo "2c25663c63f634f1cc2033ce41b14de87976652c59a1c2a786df9b3dac459f78  lineageos-22.2-arm64.zip" | sha256sum --check
+      - name: Publish image as an APEX GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create apex-lineageos-22.2-arm64 lineageos-22.2-arm64.zip \
+            --title "APEX LineageOS 22.2 ARM64 image" \
+            --notes "Mirrored from jqssun/android-lineage-qemu release v2025.10.11. Original image SHA-256: 2c25663c63f634f1cc2033ce41b14de87976652c59a1c2a786df9b3dac459f78. See upstream project and licensing terms before redistribution or modification."
