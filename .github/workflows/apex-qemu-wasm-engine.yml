@@ -11,7 +11,7 @@ on:
       - ".github/workflows/apex-qemu-wasm-engine.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-qemu-wasm:
@@ -73,3 +73,17 @@ jobs:
           path: dist/engine/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish verified engine bundle to APEX site
+        run: |
+          mkdir -p web-lineage13/runtime/engine
+          cp dist/engine/qemu-system-aarch64.js dist/engine/qemu-system-aarch64.wasm dist/engine/QEMU-COPYING dist/engine/QEMU-LICENSE dist/engine/SHA256SUMS web-lineage13/runtime/engine/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web-lineage13/runtime/engine/
+          if git diff --cached --quiet; then
+            echo "Engine bundle unchanged; no publication commit needed."
+          else
+            git commit -m "Publish compiled APEX QEMU-WASM engine"
+            git push
+          fi
