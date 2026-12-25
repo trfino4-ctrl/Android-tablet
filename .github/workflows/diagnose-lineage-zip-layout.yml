@@ -1,0 +1,28 @@
+name: Diagnose LineageOS archive layout
+
+on:
+  push:
+    branches:
+      - diagnose-lineage-zip-layout
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download exact upstream release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://github.com/jqssun/android-lineage-qemu/releases/download/v2025.10.11/UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip"
+          curl -fL --retry 3 "$URL" -o lineage.zip
+          echo "Downloaded bytes: $(stat -c%s lineage.zip)"
+          echo "SHA256:"
+          sha256sum lineage.zip
+          echo "ZIP integrity:"
+          unzip -t lineage.zip | tail -n 2
+          echo "First 100 archive entries:"
+          unzip -Z1 lineage.zip | sed -n '1,100p'
+          echo "Disk/firmware-like entries:"
+          unzip -Z1 lineage.zip | grep -Ei '(qcow2|efi.*\.fd|\.fd$|\.utm/|\.utm$)' | head -n 100 || true
+          echo "Entry count:"
+          unzip -Z1 lineage.zip | wc -l
