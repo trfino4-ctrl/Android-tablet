@@ -34,10 +34,10 @@ The product makefile is `lineage_virtio_arm64only`; its board is ARM64-only and 
 ## Android 13 guest build
 
 The source build uses the LineageOS manifest branch `lineage-20.0`, product `virtio_arm64only`, and user build type. The two VirtIO device repositories expose only the `lineage-20` branch, so the build script pins their verified Android 13 commits in `.repo/local_manifests/virtio-arm64only.xml`. `repo init` and `repo sync` both run from the dedicated source directory (not the project checkout root). The build attempts to produce:
-- UTM/QEMU VM bundle (`vm-utm-zip`)
+- VirtIO ESP installation image (`espimage-install`)
 - Recovery-flashable OTA (`otapackage`)
 
-The build workflow is manual and expects a provisioned self-hosted Linux x86_64 runner. Budget at least 300 GiB of free disk for a LineageOS 20 build and 32 GiB RAM or more; larger trees, mirrors, multiple builds or caches need additional space. Current generic AOSP guidance is higher at 400 GB free disk and 64 GB RAM, so this build's 300 GiB floor is a minimum project estimate, not a guarantee for every setup. Standard GitHub-hosted and 256 GB CI runners are not assumed to be adequate. No image is called ready until the UTM archive is inspected, hashed, imported into unkernel's Android image builder, and the resulting guest is boot-tested.
+The build workflow is manual and expects a provisioned self-hosted Linux x86_64 runner. Budget at least 300 GiB of free disk for a LineageOS 20 build and 32 GiB RAM or more; larger trees, mirrors, multiple builds or caches need additional space. Current generic AOSP guidance is higher at 400 GB free disk and 64 GB RAM, so this build's 300 GiB floor is a minimum project estimate, not a guarantee for every setup. Standard GitHub-hosted and 256 GB CI runners are not assumed to be adequate. No image is called ready until the ESP image and OTA package are inspected, hashed, adapted to unkernel's Android image builder, and the resulting guest is boot-tested.
 
 ## Remaining integration
 
