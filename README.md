@@ -1,69 +1,77 @@
-# APEX Android 13 for PS4 Slim
+# APEX LineageOS 20 for PS4 Slim
 
-**Target:** PS4 Slim CUH-2016 · GoldHEN 11.50 · reported Belize southbridge · Android 13 (API 33)
+**Target:** PS4 Slim CUH-2016 · GoldHEN 11.50 · Android 13 / LineageOS 20 · x86_64
 
-This branch is ROM-first. The goal is to take the existing Android 13 PS4 distribution as the bootable base, validate it on the target console, and then adapt its interface toward a landscape tablet experience. This is not an Android emulator or a launcher-only replacement for the operating system.
+## Required result
 
-## Fixed base
+A normal Android/LineageOS 20 interface on the PS4, based on Android 13 (API 33). The final interface must not be Android TV, Google TV, a Linux desktop, or an emulator UI.
 
-- Upstream project: [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4)
-- Release: **v1.1-b132**
-- Android: **13 / API 33**, based on BRTDTV Android TV x86
-- PS4 Linux kernel: **6.15.4**
-- Installer: `Android-TV-for-PS4-1.1-b132.pkg`
-- Published size: **3,123,380,224 bytes**
-- Published SHA-256: `092b97255e12e6a6fbe4049b170c3a32acf0c9ecf2b6574c46deb48d8ae67286`
+The intended boot architecture is:
 
-The published package is the reference runtime, not a source tree that can be rebuilt from scratch. The upstream build requires the exact external Android system image, initramfs, graphics libraries and bundled app assets extracted from the published package. Do not silently substitute other Android images or binaries.
+1. Existing PS4 / GoldHEN application handoff.
+2. PS4-specific Linux kernel and initramfs.
+3. PS4-compatible graphics and hardware services.
+4. A purpose-built Android 13 / LineageOS 20 x86_64 system image.
 
-## Target hardware and known uncertainty
+The Android system image and PS4 boot chain are separate engineering inputs. A kernel build by itself is not a ROM or an installable PKG.
 
-The user's console is **PS4 Slim CUH-2016 with GoldHEN 11.50**. The user reports a **Belize southbridge**; confirm this from device diagnostics before choosing the final hardware path. The Wi-Fi/Bluetooth chipset remains unknown until its SDIO IDs are read.
+## Fixed target
 
-The upstream b132 firmware list includes 11.50–11.52 and the build includes a Belize path. However, its only maintainer-confirmed full-console test is a fat CUH-1102A on firmware 13.52. Belize Slim support is included/reported, but CUH-2016 / 11.50 has not been confirmed to boot. Do not claim success until an actual boot is reported.
+- Console: PS4 Slim CUH-2016
+- Firmware: 11.50
+- GoldHEN: active
+- Southbridge: Belize, as reported by the user; still requires diagnostic confirmation
+- Android: 13 / API 33
+- ROM: LineageOS 20.0
+- Architecture: x86_64
+- Interface: regular Android / LineageOS handheld-tablet UI
+- PS4 kernel baseline: 6.15.4 (kernel validation only so far)
 
-## Project rules
+## Explicit exclusions
 
-1. Keep Android **13** as the only target version.
-2. Preserve the upstream base and its exact runtime hashes.
-3. Verify the reported Belize southbridge and identify the Wi-Fi chip from upstream diagnostic logs.
-4. First prove an unmodified b132 boot on CUH-2016 / 11.50. Only then change tablet UX.
-5. Keep a recoverable path back to the normal PS4 system; never repartition or format the console drive as part of this adaptation.
-6. Treat Google Play as un-certified: test Google sign-in and Play Store behavior on-device; do not promise every app or DRM service.
-7. A successful CI build, PKG structure check, or checksum is not proof of a successful console boot.
+- Android 16 / LineageOS 23.2
+- Android TV / Google TV / BRTDTV Android TV system images
+- Waydroid container images as a direct bootable PS4 OS
+- Android emulator/AVD images as a substitute for a PS4 hardware build
+- Linux desktop environments or desktop launchers
+- Bundled app stores or unrelated app collections
 
-## Tablet adaptation target
+## Current technical status
 
-After the base boot is proven, adapt the Android 13 system toward:
-- Landscape tablet home and app drawer.
-- DualShock 4, keyboard and mouse navigation (the PS4 has no built-in touchscreen).
-- Tablet-style settings, quick settings and notifications where the base permits.
-- APK sideloading and explicit app compatibility feedback.
-- Google Play Store and Play Services only to the extent the existing Android 13 base supports them.
+This repository does **not** yet contain a bootable LineageOS 20 system image or a LineageOS 20 PS4 device tree.
 
-A launcher APK alone does not transform Android TV into a full tablet OS. System UI, framework overlays, input behavior and package compatibility need separate validation against the actual Android system image.
+The existing android/ directory is a separate Android launcher prototype. It is not the Android operating system, cannot replace the Android framework/System UI, and must not be labelled as a LineageOS ROM.
 
-## Automated validation
+The PS4 kernel and upstream host regression checks have passed in GitHub Actions. That validates only the kernel build and the tests that can run without the external boot assets. It does not validate Android boot, GPU acceleration, Wi-Fi, Bluetooth, audio, or the target console.
 
-The branch now has a GitHub Actions workflow at `.github/workflows/android13-kernel-ci.yml`. It checks out the pinned upstream v1.1 source, runs its host regression tests, and compiles the pinned PS4 Linux kernel. Its artifact is a kernel-validation output only: it is **not** a complete Android system, installable PKG, or proof that this console boots.
+The earlier Android TV PKG rebuild job has been removed from this branch so that it cannot produce an Android TV package and mislabel it as the requested LineageOS build.
 
-The full PKG build still requires the exact external Android system image, initramfs, graphics binaries and bundled APK assets extracted from the verified upstream package. Those inputs are hash-pinned upstream; this project must not substitute guessed or unrelated binaries.
+## LineageOS x86_64 source decision
 
-## Current milestone
+The official LineageOS basic x86_64 PC device tree currently exposes branches beginning at lineage-22.2; it does not provide a lineage-20.0 branch for this target. Its documented boot layout assumes a conventional PC, GRUB, and separate disk partitions. That is not the PS4 PKG/kexec integration required here.
 
-- [x] Lock the requested Android version and upstream release.
-- [x] Confirm target model and firmware from the user.
-- [x] Record user-reported Belize southbridge.
-- [x] Create a dedicated branch for CUH-2016 / 11.50.
-- [ ] Verify Belize from device diagnostics and identify Wi-Fi chipset.
-- [ ] Verify the exact b132 PKG checksum on the downloaded file.
-- [ ] Test the unmodified Android 13 base on the target console.
-- [ ] Capture boot logs and confirm display, storage, input, networking and audio.
-- [ ] Begin tablet system-interface adaptation only after the base boot succeeds.
+Waydroid documents a LineageOS 20 x86_64 build target, but it is designed for the Waydroid container environment. It is not a ready-made bare-metal PS4 system image.
 
-## References
+Therefore neither source is being silently substituted. A dedicated LineageOS 20 x86_64 PS4 product/device configuration and its matching Android system/vendor/init integration are still required. See the source audit at docs/LINEAGEOS20-SOURCE-AUDIT.md.
 
-- [Upstream compatibility matrix](https://github.com/odiecay/android-tv-ps4/blob/main/docs/COMPATIBILITY.md)
-- [Upstream hardware support and southbridge identification](https://github.com/odiecay/android-tv-ps4/blob/main/docs/HARDWARE.md)
-- [Upstream build inputs and reproducibility limits](https://github.com/odiecay/android-tv-ps4/blob/main/docs/BUILD.md)
-- [Upstream v1.1 release](https://github.com/odiecay/android-tv-ps4/releases/tag/v1.1)
+## Safety and data-preservation requirements
+
+- Do not repartition or format the PS4 internal drive.
+- Do not overwrite the normal PS4 system or user-data path.
+- Keep all Android files inside the project's intended application-owned storage path.
+- A build artifact, checksum, or PKG structure check is not proof of a successful console boot.
+- Do not claim CUH-2016 / 11.50 compatibility until the real console is tested and its logs are reviewed.
+
+## Build and validation
+
+The workflow .github/workflows/android13-kernel-ci.yml is intentionally a **kernel-only preflight**. It compiles the pinned PS4 Linux kernel and runs upstream host tests that do not require the external Android runtime assets. It uploads a kernel-validation artifact only; it does not create an Android ROM or PKG.
+
+The next ROM milestone is to establish a reproducible LineageOS 20 x86_64 source/product tree for the PS4, then build and validate the system image separately from the PS4 kernel/boot integration.
+
+## Hardware validation still required
+
+- Confirm the Belize southbridge from device diagnostics.
+- Identify the Wi-Fi/Bluetooth chipset from SDIO IDs.
+- Validate the PS4 GPU/display path and available memory.
+- Validate internal storage, controller input, USB, network, Bluetooth, and audio.
+- Boot the LineageOS 20 system image on CUH-2016 / firmware 11.50 without modifying the normal PS4 system.
