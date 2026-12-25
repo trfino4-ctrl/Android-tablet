@@ -54,6 +54,29 @@ if old not in s:
 p.write_text(s.replace(old, new, 1))
 PY
 
+# Preserve the original rejection reason from Emscripten pthread workers.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("${APEX_OUTPUT_DIR}/qemu-system-aarch64.worker.js")
+s = p.read_text()
+old = """self.onunhandledrejection = (e) => {
+  throw e.reason || e;
+};"""
+new = """self.onunhandledrejection = (e) => {
+  const reason = e && e.reason;
+  let detail = "unknown rejection";
+  if (reason && typeof reason === "object") {
+    detail = [reason.name, reason.message, reason.stack].filter(Boolean).join(" | ");
+  } else if (reason !== undefined) {
+    detail = String(reason);
+  }
+  console.error("APEX QEMU pthread unhandled rejection:", detail);
+  throw new Error("APEX QEMU pthread unhandled rejection: " + detail);
+};"""
+if old not in s:
+    raise SystemExit("Expected pthread rejection handler not found in generated worker")
+p.write_text(s.replace(old, new, 1))
+PY
 mkdir -p "${APEX_OUTPUT_DIR}/firmware"
 test -s /build/qemu-system-aarch64
 test -s /build/qemu-system-aarch64.wasm
