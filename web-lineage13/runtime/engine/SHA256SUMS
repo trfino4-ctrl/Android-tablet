@@ -1,2 +1,4 @@
 0f33eecb65972bc7771e5c96026984ab4544a20b3699f8d8c0de2525c6f8af48  qemu-system-aarch64.js
-b81c544ae56ab446041f25fae1d19918f568e033632b462fe4f270361ff2e88b  qemu-system-aarch64.wasm
+67a1c708cf22e2a61773f454297370fc6dd6d781d2835dcdf7d3d0afa36440a1  qemu-system-aarch64.wasm
+0fe5449bd103bcac7ba9a5adc6a8eb5357d2d260522529dbe90ba95bdca910c2  qemu-system-aarch64.worker.js
+f24c168810c9bc8270854b85b916c0cf2b0826a2e031822e961eabfab36b16ab  firmware/edk2-aarch64-code.fd
