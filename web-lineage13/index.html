@@ -59,6 +59,23 @@
         </div>
       </section>
 
+      <section class="runtime-card asset-card" aria-labelledby="asset-title">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">AKILLI DOSYA YÜKLEME</p>
+            <h2 id="asset-title">Başlangıç dosyaları</h2>
+          </div>
+          <span class="status-chip" id="asset-status" data-state="idle">Paket bekleniyor</span>
+        </div>
+        <p class="card-copy">GTA tarayıcı portlarında kullanılan aşamalı yükleme fikrini Android'e uyarlıyoruz: önce açılış için gereken parçalar, sonra sistemin geri kalanı. Dosyalar OPFS üzerinde saklanacak ve SHA-256 ile doğrulanacak.</p>
+        <div class="asset-progress" role="progressbar" aria-label="Başlangıç dosyaları indirme durumu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span id="asset-progress-bar"></span>
+        </div>
+        <div class="asset-progress-label"><span id="asset-progress-text">Henüz yayınlanmış Android 13 çalışma paketi yok.</span><strong id="asset-progress-percent">0%</strong></div>
+        <button class="button button-secondary" id="asset-check-button" type="button">Çalışma paketini kontrol et</button>
+        <p class="boot-note" id="asset-note">İmaj, WASM kernel, virgl renderer ve açılış anlık görüntüsü doğrulanmadan indirme veya başlatma yapılmaz.</p>
+      </section>
+
       <section class="boot-card" aria-labelledby="boot-title">
         <div class="boot-icon" aria-hidden="true">⌁</div>
         <div class="boot-content">
