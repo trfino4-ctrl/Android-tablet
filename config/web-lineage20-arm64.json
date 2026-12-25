@@ -20,7 +20,7 @@
     "engine": "QEMU TCG / AArch64 system emulation",
     "target": "aarch64-softmmu",
     "license": "GPL-2.0",
-    "browser_output": "SDL2 canvas planned; not verified",
+    "browser_output": "SDL2/OffscreenCanvas worker path wired; browser rendering not verified",
     "threading": true,
     "memory_mib": 3072,
     "source_policy": "Use the pinned upstream engine only; APEX UI and integration are original."
@@ -31,7 +31,7 @@
     "asset": "UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip",
     "target": "virtio_arm64only",
     "license_review": "Required before redistribution",
-    "status": "candidate_not_integrated"
+    "status": "first_run_local_install_required"
   },
   "status": {
     "qemu_source_pinned": true,
@@ -52,16 +52,19 @@
     "persistent_storage": "OPFS"
   },
   "compatibility": {
-    "initial_abi": ["arm64-v8a"],
+    "initial_abi": [
+      "arm64-v8a"
+    ],
     "arm32_translation": false,
     "per_app_test_required": true,
     "universal_app_compatibility_claimed": false
   },
   "notes": [
     "APEX does not use or embed WasmDroid.",
-    "QEMU-WASM is the selected external engine; APEX owns its web interface, boot manager, configuration and integration code.",
-    "The selected LineageOS image is a third-party QEMU VM build and remains a candidate until its license, archive contents and boot compatibility are verified.",
-    "The website starts its boot manager automatically on load, but the Android guest is not yet bootable because the QEMU bundle and prepared image are not deployed.",
-    "No successful LineageOS boot or mobile performance has been claimed."
+    "QEMU-WASM is the selected external engine; APEX owns its web interface, boot manager, guest archive installer, OPFS disk serving layer and integration code.",
+    "QEMU-WASM AArch64 JS/WASM, pthread worker and AArch64 EDK2 firmware were compiled successfully and published by GitHub Actions run 51782343107.",
+    "The first-run APEX page links to the upstream LineageOS 22.2 ARM64 UTM archive; the user must download and select it once so APEX can extract vda.qcow2, vdb.qcow2 and efi_vars.fd into OPFS.",
+    "QEMU guest boot, Android home screen, mobile display rendering, keyboard/touch input and performance remain unverified.",
+    "The guest base qcow2 disks are protected by temporary write snapshots, so guest data changes are not persisted between sessions yet; EFI NVRAM is periodically persisted to OPFS."
   ]
 }
