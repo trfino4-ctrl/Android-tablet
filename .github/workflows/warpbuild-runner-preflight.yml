@@ -45,15 +45,15 @@ jobs:
             df -h "$GITHUB_WORKSPACE"
             echo '  ```'
             echo "- Free workspace disk: ${AVAILABLE_GIB} GiB"
-            if [ "$AVAILABLE_KB" -ge 262144000 ]; then
-              echo "- 250 GiB build-disk threshold: PASS"
+            if [ "$AVAILABLE_KB" -ge 314572800 ]; then
+              echo "- 300 GiB build-disk threshold: PASS"
             else
-              echo "- 250 GiB build-disk threshold: NOT MET"
+              echo "- 300 GiB build-disk threshold: NOT MET"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [ "$AVAILABLE_KB" -ge 262144000 ]; then
+          if [ "$AVAILABLE_KB" -ge 314572800 ]; then
             echo "Capacity check: disk threshold met."
           else
-            echo "::warning::This runner does not have 250 GiB free in the workspace; do not start the full LineageOS build on this configuration."
+            echo "::warning::This runner does not have 300 GiB free in the workspace; do not start the full LineageOS build on this configuration."
           fi
