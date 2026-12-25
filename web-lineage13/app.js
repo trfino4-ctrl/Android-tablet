@@ -22,6 +22,19 @@ let qemuHostWorker = null;
 let currentGuest = null;
 
 
+function describeWorkerError(event) {
+  if (event && typeof event === "object") {
+    const details = [];
+    if (event.message) details.push(String(event.message));
+    if (event.filename) details.push("dosya=" + event.filename);
+    if (Number.isFinite(event.lineno)) details.push("satır=" + event.lineno);
+    if (Number.isFinite(event.colno)) details.push("sütun=" + event.colno);
+    if (event.error && event.error.stack) details.push(String(event.error.stack));
+    return details.length ? details.join(" | ") : Object.prototype.toString.call(event);
+  }
+  return String(event);
+}
+
 function log(message) {
   const stamp = new Date().toLocaleTimeString("tr-TR", { hour12: false });
   lines.push("[" + stamp + "] " + String(message));
@@ -413,9 +426,16 @@ async function bootGuest(engine, guest, prepared) {
     }
   });
   qemuHostWorker.addEventListener("error", (event) => {
-    log("QEMU Worker: " + (event.message || "bilinmeyen hata"));
+    const detail = describeWorkerError(event);
+    log("QEMU Worker: " + detail);
     setStage("guest", "bad");
-    setStatus("QEMU Worker başlatılamadı", event.message || "bilinmeyen hata", "bad");
+    setStatus("QEMU Worker başlatılamadı", detail, "bad");
+  });
+  qemuHostWorker.addEventListener("messageerror", (event) => {
+    const detail = describeWorkerError(event);
+    log("QEMU Worker mesaj hatası: " + detail);
+    setStage("guest", "bad");
+    setStatus("QEMU Worker mesaj hatası", detail, "bad");
   });
   placeholder.hidden = true;
   log("QEMU ayrı Worker içinde başlatılıyor; sanal diskler aralık istekleriyle okunacak.");
