@@ -86,10 +86,10 @@ m -j"$JOBS" espimage-install
 mapfile -t images < <(find "out/target/product/$TARGET" -maxdepth 1 -type f -name "lineage-*-UNOFFICIAL-$TARGET.img" -print)
 [ "${#images[@]}" -gt 0 ] || { echo "ERROR: espimage-install produced no LineageOS ESP image." >&2; find "out/target/product/$TARGET" -maxdepth 1 -type f -printf '%f\\n' >&2; exit 4; }
 
-cp -f "${images[@]}" "${otas[@]}" "$OUT/"
+cp -f "${images[@]}" "$OUT/"
 (
   cd "$OUT"
-  sha256sum ./*.zip > SHA256SUMS
+  sha256sum ./*.img > SHA256SUMS
   find . -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
 )
 echo "LineageOS 20 guest outputs staged at: $OUT"
