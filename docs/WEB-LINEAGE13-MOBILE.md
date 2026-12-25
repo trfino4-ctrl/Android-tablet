@@ -2,57 +2,61 @@
 
 ## User-visible requirement
 
-Opening the APEX website starts the APEX boot manager automatically. The guest must render inside the same page. There is no external runtime link, nested tab, embedded third-party website, or manual boot button.
+Opening the APEX website starts the APEX boot manager automatically. The guest is intended to render inside the same page. There is no external runtime link, nested tab, embedded third-party website, or separate boot button.
 
 ## Ownership boundary
 
 APEX owns:
 - The web interface and display surface.
-- The browser feature checks and boot manager.
+- Browser feature checks and boot manager.
 - Runtime configuration, asset discovery, boot orchestration, diagnostics and error reporting.
-- The website-to-engine integration and future input mapping.
+- The one-time guest archive installer and OPFS disk serving layer.
+- QEMU host-worker integration and the browser-side storage adapter.
 
-APEX does not claim ownership of the emulator engine or the LineageOS system image.
+APEX does not claim ownership of QEMU-WASM or the LineageOS system image. Their upstream licenses and notices remain applicable.
 
 ## Selected engine
 
-The initial engine candidate is QEMU-WASM:
+The engine is upstream QEMU-WASM:
 - Source: https://github.com/ktock/qemu-wasm
 - Pinned source commit: `0ef7b4e2814b231705d8371dd7997f5b72e70baf`
 - QEMU version: `8.2.0`
 - Build target: `aarch64-softmmu`
-- License: GPL-2.0 for QEMU as a whole; individual source files and bundled components retain their own licenses.
+- License: GPL-2.0 for QEMU as a whole; individual bundled components retain their own licenses.
 
-The pinned source is fetched by the APEX GitHub Actions build. We do not copy the QEMU web demo or its UI into APEX. Our page, boot manager and integration are authored in this repository.
+The pinned source is built by the APEX GitHub Actions workflow. The published bundle contains the JS loader, WebAssembly binary, Emscripten pthread worker, AArch64 UEFI code firmware, SHA256 sums and license texts. The workflow run `51782343107` completed successfully; its compressed artifact is `apex-qemu-wasm-aarch64`.
 
-The engine build workflow attempts an Emscripten SDL2 canvas build. Compilation does not prove that the LineageOS graphics stack works in the browser. The generated engine bundle must be tested separately.
+The APEX page loads QEMU in its own dedicated worker. QEMU's lazy disk reader uses synchronous range requests from that worker, while the APEX service worker serves guest disk ranges from OPFS. A startup `--version` smoke check checks that the browser can instantiate the engine. A successful smoke check does not prove that the LineageOS guest boots or renders correctly.
 
-## Selected guest image candidate
+## Selected guest image
 
 Candidate source: https://github.com/jqssun/android-lineage-qemu/releases/tag/v2025.10.11
 
 Candidate package:
 `UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip`
 
-This is a QEMU VM image candidate targeting `virtio_arm64only`, not an APEX-owned ROM. Its archive contents, redistribution rights, disk layout, firmware requirements and QEMU-WASM compatibility must be checked before use. The archive is approximately 959 MB and has not been downloaded, extracted or tested by this change.
+This is an upstream QEMU VM image candidate targeting `virtio_arm64only`, not an APEX-owned ROM. The package is approximately 959 MB and is linked from the APEX first-run panel; APEX does not republish the archive. Its redistribution terms remain subject to the upstream project and bundled Android/LineageOS notices.
 
-## Automatic boot flow
+## First-run install and boot flow
 
-1. APEX loads its own boot manager when the page loads.
-2. The boot manager checks browser capabilities, including secure context, WebAssembly, WebGL2, SharedArrayBuffer and cross-origin isolation.
-3. It reads the local APEX engine and guest-image manifests.
-4. When a compiled QEMU-WASM bundle and a prepared guest image are deployed, the manager imports the local engine and starts the virtual machine on the page canvas.
+1. APEX loads its own boot manager on page load and checks secure context, WebAssembly, Worker, SharedArrayBuffer, cross-origin isolation, OPFS and ZIP decompression support.
+2. The APEX page loads its locally published QEMU-WASM bundle and checks the loader, WASM, pthread worker and UEFI firmware assets.
+3. On a first visit, the user downloads the official upstream ARM64 ZIP and chooses that ZIP once in the APEX page.
+4. The APEX installer finds `vda.qcow2`, `vdb.qcow2` and `efi_vars.fd` inside the UTM archive, streams them into Origin Private File System storage, and verifies ZIP entry sizes and CRC32 values.
+5. On later visits, APEX detects the local disk files and attempts to start QEMU automatically in the same page.
+6. QEMU opens the base qcow2 disks with temporary writable snapshots; the original base images are not modified. EFI NVRAM is periodically copied back to OPFS.
 
-If the engine or image is not present, the page reports the exact missing stage. It never redirects to a third-party website and never fakes a successful Android boot.
+If a required browser feature, engine asset or guest disk is missing, APEX reports the stage rather than showing a fake Android boot.
 
 ## Current verified status
 
-- APEX UI and automatic boot-manager entry point: implemented in this branch.
-- WasmDroid link and submodule: removed from this branch.
-- QEMU-WASM upstream source: commit pinned.
-- QEMU-WASM build workflow: added, not yet proven successful.
-- SDL2/Canvas rendering: planned and not yet verified.
-- LineageOS 22.2 VM archive: identified as a candidate, not integrated.
-- Actual Android boot, Android home screen, touch input and mobile performance: not verified.
+- APEX UI and automatic boot-manager entry point: implemented.
+- Same-page first-run installer, ZIP/ZIP64 entry lookup, streamed extraction and CRC32 checks: implemented in code; not yet tested on the user's browser/device.
+- OPFS-backed guest disk paths with byte-range responses: implemented in code; not yet verified end-to-end in a live browser.
+- QEMU-WASM AArch64 compile: CI succeeded in run `51782343107`.
+- Published files: JS loader, WASM binary, pthread worker, AArch64 EDK2 UEFI firmware, SHA256 sums and license notices.
+- QEMU browser `--version` smoke test: wired into APEX startup, not yet observed in an actual browser session.
+- LineageOS archive: identified and linked, but has not been downloaded/extracted in this session.
+- Actual Android guest boot, Android home screen, touch/keyboard input, networking and mobile performance: not verified.
 
-A successful CI compile of QEMU-WASM would verify only that the engine bundle compiles. It would not prove a LineageOS boot.
+Current storage limitation: the guest's two qcow2 base images are protected by temporary QEMU snapshots, so Android disk changes do not persist across sessions yet. EFI NVRAM persistence is implemented separately.
