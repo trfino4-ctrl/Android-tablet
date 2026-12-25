@@ -9,8 +9,6 @@ const bootMessage = $("#boot-message");
 const placeholder = $("#display-placeholder");
 const canvas = $("#guest-display");
 const installPanel = $("#image-install");
-const IMAGE_ARCHIVE_URL = "https://apex-lineage-cors-proxy.onrender.com/lineageos.zip";
-const IMAGE_ARCHIVE_BYTES = 959333126;
 const installMessage = $("#install-message");
 const selectImageButton = $("#select-image-button");
 const guestZipInput = $("#guest-zip-input");
@@ -484,7 +482,7 @@ async function showImageInstall() {
   installPanel.hidden = false;
   setStage("image", "bad");
   setStatus("QEMU motoru hazır · LineageOS arşivi gerekli", "Resmi LineageOS sanal makine ZIP dosyası ilk kurulumda bir kez seçilmeli. Sonraki açılışlarda diskler otomatik bulunur.", "bad");
-  installStatus("Otomatik imaj indirme yeniden denenebilir; lütfen bağlantıyı kontrol et.");
+  installStatus("Otomatik indirme kapalı. ZIP dosyasını indirip butondan seçerek kur.");
 }
 
 async function startGuestFromStorage(guest) {
@@ -506,72 +504,6 @@ async function startGuestFromStorage(guest) {
   }
 }
 
-
-async function downloadAndInstallGuest() {
-  if (!navigator.storage || typeof navigator.storage.getDirectory !== "function") {
-    throw new Error("Tarayıcı OPFS özel disk depolamasını desteklemiyor.");
-  }
-  if (typeof DecompressionStream !== "function") {
-    throw new Error("Tarayıcı ZIP açma API'sini desteklemiyor.");
-  }
-
-  const root = await navigator.storage.getDirectory();
-  const tempName = "lineage-22.2-arm64-download.zip";
-  let completed = false;
-  installPanel.hidden = false;
-  setStage("image", "active");
-  setStatus("LineageOS imajı indiriliyor", "Yaklaşık 959 MB dosya doğrudan cihazın yerel depolamasına aktarılıyor.");
-  installStatus("Bağlantı kuruluyor…");
-
-  try {
-    const estimate = await navigator.storage.estimate();
-    const free = (estimate.quota || 0) - (estimate.usage || 0);
-    if (estimate.quota && IMAGE_ARCHIVE_BYTES * 1.1 > free) {
-      throw new Error("İmajı indirmek için cihazın tarayıcı depolamasında yeterli boş alan yok. Gerekli indirme alanı yaklaşık 1 GB.");
-    }
-
-    const response = await fetch(IMAGE_ARCHIVE_URL, { mode: "cors", cache: "no-store" });
-    if (!response.ok) throw new Error("LineageOS indirme sunucusu HTTP " + response.status + " yanıtı verdi.");
-    if (!response.body || typeof response.body.getReader !== "function") {
-      throw new Error("İmaj proxy sunucusu indirilebilir bir akış döndürmedi.");
-    }
-
-    const expected = Number(response.headers.get("content-length")) || IMAGE_ARCHIVE_BYTES;
-    const handle = await root.getFileHandle(tempName, { create: true });
-    const writable = await handle.createWritable();
-    const reader = response.body.getReader();
-    let received = 0;
-
-    try {
-      while (true) {
-        const part = await reader.read();
-        if (part.done) break;
-        received += part.value.byteLength;
-        await writable.write(part.value);
-        installStatus("İmaj indiriliyor: " + (received / 1048576).toFixed(0) + " / " + (expected / 1048576).toFixed(0) + " MB");
-      }
-      await writable.close();
-    } catch (error) {
-      try { await writable.abort(); } catch {}
-      throw error;
-    }
-
-    if (received !== IMAGE_ARCHIVE_BYTES) {
-      throw new Error("İndirilen ZIP boyutu doğrulanamadı. Beklenen " + IMAGE_ARCHIVE_BYTES + " bayt, alınan " + received + " bayt.");
-    }
-
-    const archive = await handle.getFile();
-    log("LineageOS arşivi indirildi (" + received + " bayt); ZIP içeriği doğrulanıyor.");
-    await installGuestArchive(archive);
-    const guest = await readLocalGuest(activeEngine);
-    if (!guest) throw new Error("Çıkarılan sanal diskler OPFS içinde doğrulanamadı.");
-    completed = true;
-    await startGuestFromStorage(guest);
-  } finally {
-    try { await root.removeEntry(tempName); } catch {}
-    if (!completed) installPanel.hidden = false;
-  }
-}
 
 async function autoBoot() {
   log("APEX kendi boot yöneticisini çalıştırdı.");
@@ -629,20 +561,12 @@ async function autoBoot() {
 
   const storedGuest = await readLocalGuest(guest);
   if (!storedGuest) {
-    installPanel.hidden = false;
-    setStage("image", "active");
-    setStatus("LineageOS imajı otomatik hazırlanıyor", "APEX, imajı GitHub deposundan indirip yerel sanal disklere kuruyor.");
-    installStatus("İlk açılış: yaklaşık 959 MB imaj indiriliyor…");
-    try {
-      await downloadAndInstallGuest();
-    } catch (error) {
-      installPanel.hidden = false;
-      installStatus("Otomatik indirme/kurulum başarısız: " + (error instanceof Error ? error.message : String(error)));
-      setStatus("LineageOS otomatik kurulamadı", error instanceof Error ? error.message : String(error), "bad");
-      log(error instanceof Error ? error.stack || error.message : String(error));
-    }
+    showImageInstall();
+    installStatus("Otomatik indirme kapalı. LineageOS ZIP dosyasını indirip yukarıdaki butondan kendin seç.");
+    log("Otomatik imaj indirme devre dışı. Manuel ZIP kurulumu bekleniyor.");
     return;
   }
+  installPanel.hidden = false;
   await startGuestFromStorage(storedGuest);
 }
 
