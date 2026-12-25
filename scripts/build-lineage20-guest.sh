@@ -38,7 +38,7 @@ if [ ! -d "$SRC/.repo" ]; then
   mkdir -p "$SRC"
   repo init -u https://github.com/LineageOS/android.git \
     -b "$BRANCH" --git-lfs --no-clone-bundle --depth 1 \
-    -g default,-mips
+    -g default,pdk,-mips
 fi
 
 cd "$SRC"
