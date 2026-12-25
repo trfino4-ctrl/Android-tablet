@@ -255,11 +255,13 @@ async function locateZipEntries(file) {
     }
 
     const normalized = name.replace(/\\/g, "/");
-    if (/\/Data\/vda\.qcow2$/i.test(normalized) || /^vda\.qcow2$/i.test(normalized)) {
+    const basename = normalized.split("/").filter(Boolean).pop() || "";
+    // UTM archives may add wrapper folders; identify disk files by exact basename.
+    if (/^vda\\.qcow2$/i.test(basename)) {
       found.vda = { name, method, crc, compressedSize, uncompressedSize, localOffset };
-    } else if (/\/Data\/vdb\.qcow2$/i.test(normalized) || /^vdb\.qcow2$/i.test(normalized)) {
+    } else if (/^vdb\\.qcow2$/i.test(basename)) {
       found.vdb = { name, method, crc, compressedSize, uncompressedSize, localOffset };
-    } else if (/\/Data\/efi_vars\.fd$/i.test(normalized) || /^efi_vars\.fd$/i.test(normalized)) {
+    } else if (/^efi_vars\\.fd$/i.test(basename)) {
       found.efiVars = { name, method, crc, compressedSize, uncompressedSize, localOffset };
     }
     offset = entryEnd;
