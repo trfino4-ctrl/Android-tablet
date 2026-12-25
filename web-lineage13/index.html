@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090d14">
-  <meta name="description" content="APEX Web LineageOS 20 — Android 13 için mobil tarayıcı çalışma ortamı.">
-  <title>APEX Web LineageOS 20</title>
+  <meta name="description" content="APEX Web — Android 15 / LineageOS 22.2 ARM64 tarayıcı çalışma alanı.">
+  <title>APEX Web · Android 15</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
@@ -17,18 +17,18 @@
         <span class="brand-mark">A</span>
         <span>APEX <strong>WEB</strong></span>
       </a>
-      <span class="target-tag">ANDROID 13 · API 33</span>
+      <span class="target-tag">ANDROID 15 · API 35</span>
     </header>
 
     <main>
       <section class="intro">
         <p class="eyebrow"><span class="pulse"></span> MOBILE WASM RUNTIME</p>
-        <h1>LineageOS 20<span>.</span></h1>
-        <p class="lead">Telefonunun tarayıcısında çalışan gerçek Android 13 hedefi.</p>
+        <h1>LineageOS 22.2<span>.</span></h1>
+        <p class="lead">Gerçek Android 15 ARM64 çalışma ortamını telefonunun Chrome tarayıcısında başlat ve test et.</p>
         <div class="version-row">
-          <span class="version-pill">LineageOS 20.0</span>
-          <span class="version-pill">ARM64</span>
-          <span class="version-pill">WebAssembly</span>
+          <span class="version-pill">Android 15</span>
+          <span class="version-pill">LineageOS 22.2</span>
+          <span class="version-pill">ARM64 JIT · WASM</span>
         </div>
       </section>
 
@@ -40,76 +40,46 @@
           </div>
           <span class="status-chip" id="overall-status" data-state="idle">Kontrol bekliyor</span>
         </div>
-
-        <p class="card-copy">Başlatma öncesi telefonun WebAssembly, grafik ve bellek özelliklerini kontrol et.</p>
-
+        <p class="card-copy">Başlatmadan önce WebAssembly, JSPI, WebGL2 ve tarayıcı depolama desteğini kontrol et.</p>
         <div class="checks" id="checks" aria-live="polite">
           <div class="check-placeholder">Kontrol başlatılmadı.</div>
         </div>
-
         <div class="device-summary" id="device-summary">
           <div><span>İşlemci iş parçacığı</span><strong id="cpu-value">—</strong></div>
           <div><span>Tarayıcı bellek bilgisi</span><strong id="memory-value">—</strong></div>
-          <div><span>Güvenli bağlantı</span><strong id="secure-value">—</strong></div>
+          <div><span>Grafik işlemcisi</span><strong id="gpu-value">—</strong></div>
         </div>
-
         <div class="actions">
           <button class="button button-primary" id="probe-button" type="button">Telefonu kontrol et</button>
           <button class="button button-secondary" id="copy-button" type="button" disabled>Raporu kopyala</button>
         </div>
       </section>
 
-      <section class="runtime-card asset-card" aria-labelledby="asset-title">
-        <div class="card-heading">
-          <div>
-            <p class="eyebrow">AKILLI DOSYA YÜKLEME</p>
-            <h2 id="asset-title">Başlangıç dosyaları</h2>
-          </div>
-          <span class="status-chip" id="asset-status" data-state="idle">Paket bekleniyor</span>
-        </div>
-        <p class="card-copy">GTA tarayıcı portlarında kullanılan aşamalı yükleme fikrini Android'e uyarlıyoruz: önce açılış için gereken parçalar, sonra sistemin geri kalanı. Dosyalar OPFS üzerinde saklanacak ve SHA-256 ile doğrulanacak.</p>
-        <div class="asset-progress" role="progressbar" aria-label="Başlangıç dosyaları indirme durumu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <span id="asset-progress-bar"></span>
-        </div>
-        <div class="asset-progress-label"><span id="asset-progress-text">Henüz yayınlanmış Android 13 çalışma paketi yok.</span><strong id="asset-progress-percent">0%</strong></div>
-        <button class="button button-secondary" id="asset-check-button" type="button">Çalışma paketini kontrol et</button>
-        <p class="boot-note" id="asset-note">İmaj, WASM kernel, virgl renderer ve açılış anlık görüntüsü doğrulanmadan indirme veya başlatma yapılmaz.</p>
-      </section>
-
       <section class="boot-card" aria-labelledby="boot-title">
         <div class="boot-icon" aria-hidden="true">⌁</div>
         <div class="boot-content">
-          <p class="eyebrow">ANDROID ÇALIŞMA ALANI</p>
-          <h2 id="boot-title">Android 13 imajı hazırlanıyor</h2>
-          <p>WASM motorunun kaynak kodu sabitlendi. LineageOS 20 ARM64 sistem imajı ve açılış anlık görüntüsü henüz üretilmedi.</p>
-          <button class="button button-disabled" id="boot-button" type="button" disabled>LineageOS 20'yi başlat</button>
-          <p class="boot-note" id="boot-note">Gerçek Android imajı doğrulanmadan sahte bir açılış ekranı gösterilmeyecek.</p>
+          <p class="eyebrow">ANDROID 15 · GERÇEK WASM/JIT MOTORU</p>
+          <h2 id="boot-title">LineageOS 22.2'yi başlat</h2>
+          <p>Android 15, tarayıcıda çalışan Unkernel ARM64 emülatörü ve JIT çeviricisiyle açılır. Grafikler WebGL2 üzerinden işlenir. İlk açılışta sistem dosyaları indirileceği için bağlantı ve boş depolama alanı gerekir.</p>
+          <a class="button button-primary runtime-launch" href="https://wasmdroid.dev/" id="boot-button">Android 15'i tarayıcıda aç</a>
+          <p class="boot-note" id="boot-note">Başlatma, Android 15 tarayıcı motorunun kendi sayfasında yapılır. APEX bu sürümde motoru dış kaynaktan açar; henüz kendi sunucusunda barındırmaz.</p>
         </div>
       </section>
 
-      <section class="engine-card" aria-label="Derleme sunucusu">
-        <div class="engine-title"><span class="engine-dot"></span><span>GITHUB DERLEME SUNUCUSU</span></div>
-        <h2>Android 13 imajını derle</h2>
-        <p>GitHub Actions sayfasını aç. Sunucuyu başlatmak için orada <strong>Run workflow</strong> düğmesine bas. Ücretsiz sunucuda yeterli disk yoksa işlem güvenli şekilde durur.</p>
-        <a class="button button-primary" href="https://github.com/trfino4-ctrl/Android-tablet/actions/workflows/build-lineage20-guest.yml" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:12px">GitHub'da sunucuyu başlat</a>
-      </section>
-
-      <section class="engine-card" aria-label="Çalışma motoru">
-        <div class="engine-title">
-          <span class="engine-dot"></span>
-          <span>SEÇİLEN WASM MOTORU</span>
-        </div>
+      <section class="engine-card" aria-label="Çevirici mimarisi">
+        <div class="engine-title"><span class="engine-dot"></span><span>ARM64 → WEBASSEMBLY ÇEVİRİCİ</span></div>
         <h2>Unkernel + ARM64 JIT</h2>
-        <p>Linux çekirdeği WebAssembly'de; ARM64 kullanıcı alanı JIT ile; OpenGL ES çizimleri WebGL2 üzerinden çalıştırılacak.</p>
+        <p>Android'in ARM64 kullanıcı alanı talimatları çalışma sırasında WebAssembly'ye çevrilir. Linux çekirdeği WASM olarak çalışır; Android grafik çizimleri Mesa/virgl ve WebGL2 hattına aktarılır.</p>
         <div class="engine-tags">
-          <span>Web Workers</span><span>WebGL2</span><span>OPFS</span><span>ARM64</span>
+          <span>ARM64 JIT</span><span>WebAssembly</span><span>Web Workers</span><span>WebGL2</span><span>OPFS</span>
         </div>
+        <p class="boot-note">Motor kaynağı: WasmDroid / Unkernel. APEX'in bağımsız motor çatallaması ve kendi imaj deposu henüz tamamlanmadı.</p>
       </section>
     </main>
 
     <footer>
-      <span>APEX · WEB LINEAGE 13</span>
-      <span>Önce güvenilir açılış, sonra oyun uyumluluğu.</span>
+      <span>APEX · WEB ANDROID 15</span>
+      <span>Önce açılış testi, sonra APEX'e yerel entegrasyon.</span>
     </footer>
   </div>
 </body>
