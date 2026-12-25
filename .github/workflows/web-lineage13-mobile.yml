@@ -1,4 +1,4 @@
-name: Web LineageOS 13 mobile checks
+name: Web Android 15 mobile checks
 
 on:
   push:
@@ -10,10 +10,8 @@ on:
       - "docs/WEB-LINEAGE13-MOBILE.md"
       - "docs/MOBILE-GAME-COMPATIBILITY.md"
       - "scripts/check-web-lineage13.mjs"
-      - "scripts/build-lineage20-guest.sh"
       - ".gitmodules"
       - ".github/workflows/web-lineage13-mobile.yml"
-      - ".github/workflows/build-lineage20-guest.yml"
       - ".github/workflows/warpbuild-runner-preflight.yml"
   pull_request:
     branches:
@@ -42,9 +40,8 @@ jobs:
           node --check web-lineage13/app.js
           node --check web-lineage13/sw.js
           node --check scripts/check-web-lineage13.mjs
-          bash -n scripts/build-lineage20-guest.sh
 
-      - name: Validate Android 13 target and browser requirements
+      - name: Validate Android 15 target and browser requirements
         run: node scripts/check-web-lineage13.mjs
 
       - name: Verify pinned runtime submodule
@@ -55,7 +52,7 @@ jobs:
       - name: Upload mobile shell preview
         uses: actions/upload-artifact@v4
         with:
-          name: apex-web-lineage13-mobile-shell
+          name: apex-web-android15-mobile-shell
           path: web-lineage13/
           if-no-files-found: error
           retention-days: 7
