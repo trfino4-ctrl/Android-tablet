@@ -539,10 +539,7 @@ async function autoBoot() {
   }
 
   if (engine.status !== "compiled") {
-    setStage("engine", "bad");
-    setStatus("QEMU-WASM derlemesi bekleniyor", "Motorun derleme durumu: " + engine.status + ". Android açılışı başlatılmadı.", "bad");
-    log("Motor durumu: " + engine.status);
-    return;
+    log("Manifest durum etiketi: " + engine.status + " · dosya kontrolleri gerçek paketi doğrulayacak.");
   }
 
   try {
