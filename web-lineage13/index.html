@@ -47,19 +47,13 @@
         </div>
         <div class="boot-message" id="boot-message">APEX aynı sayfa içinde otomatik açılış hazırlığı yapıyor.</div>
       </section>
-      <section class="image-install" id="image-install" hidden aria-labelledby="image-install-title">
+      <section class="image-install" id="image-install" hidden aria-live="polite" aria-labelledby="image-install-title">
         <div>
-          <p class="eyebrow">İLK KURULUM · YALNIZCA BİR KEZ</p>
-          <h2 id="image-install-title">LineageOS sanal disklerini ekle</h2>
-          <p class="install-copy">Resmi ARM64 UTM ZIP dosyasını indirip burada seç. APEX yalnızca gerekli sanal diskleri çıkarıp özel tarayıcı depolamasında saklar. Sonraki açılışlarda tekrar seçmen gerekmez.</p>
+          <p class="eyebrow">APEX OTOMATİK KURULUM</p>
+          <h2 id="image-install-title">LineageOS hazırlanıyor</h2>
+          <p class="install-copy">İmaj GitHub Releases üzerinden otomatik indirilir, doğrulanır ve cihazın yerel sanal disk alanına kurulur. Kullanıcı müdahalesi gerekmez.</p>
         </div>
-        <div class="install-actions">
-          <button type="button" class="select-image-button" id="download-image">LineageOS imajını indir ve kur</button>
-          <a class="download-link" href="https://github.com/jqssun/android-lineage-qemu/releases/download/v2025.10.11/UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip">Elle indirme bağlantısı</a>
-          <button type="button" class="select-image-button" id="choose-image">İndirdiğim ZIP'i seç</button>
-          <input id="guest-archive" type="file" accept=".zip,application/zip" hidden>
-        </div>
-        <p class="install-message" id="install-message">İmaj bu cihazda henüz kayıtlı değil.</p>
+        <p class="install-message" id="install-message">İmaj kontrol ediliyor…</p>
       </section>
       <details class="console-panel">
         <summary>APEX sistem günlüğü <span id="log-count">0 satır</span></summary>
