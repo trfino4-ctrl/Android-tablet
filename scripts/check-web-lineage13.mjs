@@ -7,13 +7,13 @@ const requiredFiles = [
   "web-lineage13/app.js",
   "web-lineage13/manifest.webmanifest",
   "web-lineage13/sw.js",
-  "web-lineage13/_headers",
   "web-lineage13/runtime/engine-manifest.json",
   "web-lineage13/runtime/guest-image-manifest.json",
   "config/web-lineage20-arm64.json",
   "docs/WEB-LINEAGE13-MOBILE.md",
   "docs/APEX-WEB-ENGINE-LICENSES.md",
-  "scripts/build-qemu-wasm-arm64.sh"
+  "scripts/build-qemu-wasm-arm64.sh",
+  "render.yaml"
 ];
 
 for (const file of requiredFiles) await access(file, constants.R_OK);
@@ -24,6 +24,7 @@ const guest = JSON.parse(await readFile("web-lineage13/runtime/guest-image-manif
 const manifest = JSON.parse(await readFile("web-lineage13/manifest.webmanifest", "utf8"));
 const html = await readFile("web-lineage13/index.html", "utf8");
 const app = await readFile("web-lineage13/app.js", "utf8");
+const render = await readFile("render.yaml", "utf8");
 const failures = [];
 
 if (config.android_release !== "15" || config.android_api !== 35 || config.lineage_branch !== "lineage-22.2") failures.push("Android 15 / LineageOS 22.2 target mismatch.");
@@ -39,6 +40,9 @@ if (!app.includes('document.addEventListener("DOMContentLoaded"') || !app.includ
 if (/wasmdroid|unkernel|href=["']https?:\/\//i.test(html + app)) failures.push("A third-party runtime redirect or old engine reference remains.");
 if (/<iframe\b/i.test(html)) failures.push("The APEX page must not embed another website.");
 if (/id=["']boot-button["']|id=["']probe-button["']/i.test(html)) failures.push("Manual boot or old diagnostic button remains.");
+for (const header of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy"]) {
+  if (!render.includes(header)) failures.push(`Render is missing required ${header} response header.`);
+}
 
 if (failures.length) {
   console.error(failures.join("\n"));
@@ -47,5 +51,6 @@ if (failures.length) {
 
 console.log("APEX web shell checks passed.");
 console.log("Automatic same-page boot manager is present.");
+console.log("Render COOP/COEP/CORP headers are declared in render.yaml.");
 console.log("Engine: pinned QEMU-WASM AArch64 source; build not yet verified.");
 console.log("Guest: LineageOS 22.2 candidate; not integrated or boot-tested.");

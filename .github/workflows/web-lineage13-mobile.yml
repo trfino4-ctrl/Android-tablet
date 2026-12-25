@@ -10,6 +10,7 @@ on:
       - "docs/WEB-LINEAGE13-MOBILE.md"
       - "docs/APEX-WEB-ENGINE-LICENSES.md"
       - "scripts/check-web-lineage13.mjs"
+      - "render.yaml"
       - ".github/workflows/web-lineage13-mobile.yml"
   pull_request:
     branches:
