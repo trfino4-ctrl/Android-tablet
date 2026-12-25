@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_large_build:
-        description: "Confirm use of a provisioned self-hosted Linux runner with at least 250 GB free disk"
+        description: "Confirm use of a provisioned self-hosted Linux runner with at least 300 GiB free disk"
         required: true
         type: boolean
         default: false
@@ -25,8 +25,8 @@ jobs:
           df -h .
           free -h
           AVAILABLE_KB="$(df -Pk . | awk 'NR==2 {print $4}')"
-          test "$AVAILABLE_KB" -ge 262144000 || {
-            echo "Need at least 250 GiB free disk for the Android source build."
+          test "$AVAILABLE_KB" -ge 314572800 || {
+            echo "Need at least 300 GiB free disk for the Android 13 / LineageOS 20 build."
             exit 1
           }
       - name: Build LineageOS 20 ARM64 guest
