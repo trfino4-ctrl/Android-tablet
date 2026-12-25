@@ -2,12 +2,6 @@ name: Start temporary LineageOS 20 build server
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - web-lineage13-mobile
-    paths:
-      - "scripts/build-lineage20-guest.sh"
-      - ".github/workflows/build-lineage20-guest.yml"
 
 permissions:
   contents: read
