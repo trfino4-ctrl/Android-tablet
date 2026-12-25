@@ -8,7 +8,6 @@ permissions:
 
 jobs:
   build-lineage20-arm64:
-    # Avrea provides a larger ephemeral x86_64 Linux runner for Android builds.
     runs-on: avrea-ubuntu-latest-16-vcpu
     timeout-minutes: 120
     steps:
@@ -17,9 +16,7 @@ jobs:
           echo "Temporary Avrea Linux x64 server started."
           echo "Architecture: $(uname -m)"
           echo "CPU threads: $(nproc)"
-          echo "Memory:"
           free -h
-          echo "Disk:"
           df -h /
 
       - name: Verify minimum disk before downloading Android sources
@@ -28,12 +25,27 @@ jobs:
           AVAILABLE_GIB="$((AVAILABLE_KB / 1024 / 1024))"
           echo "Available disk: ${AVAILABLE_GIB} GiB"
           if [ "$AVAILABLE_KB" -lt 314572800 ]; then
-            echo "::error::This Avrea runner has only ${AVAILABLE_GIB} GiB free. LineageOS 20 needs at least 300 GiB free. Stopping before source download."
+            echo "::error::Only ${AVAILABLE_GIB} GiB free; at least 300 GiB required."
             exit 1
           fi
 
       - name: Checkout project
         uses: actions/checkout@v4
+
+      - name: Install Android build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends             bc bison build-essential ccache curl flex g++-multilib             gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev             lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev             libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync             schedtool squashfs-tools unzip x11proto-core-dev xsltproc zip             zlib1g-dev python3 python-is-python3
+          sudo install -d -m 0755 /usr/local/bin
+          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
+          sudo chmod 0755 /usr/local/bin/repo
+          repo --version
+
+      - name: Set up Java 11
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
 
       - name: Build LineageOS 20 ARM64 guest
         env:
