@@ -1,0 +1,59 @@
+name: Check WarpBuild Android build runner capacity
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_preflight:
+        description: "Run a short capacity check on the WarpBuild xfast runner"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  runner-preflight:
+    if: inputs.run_preflight
+    runs-on: warp-ubuntu-latest-x64-16x-xfast
+    timeout-minutes: 10
+    steps:
+      - name: Report CPU, RAM and available workspace disk
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner: $(uname -a)"
+          echo "CPU threads: $(nproc)"
+          echo
+          free -h
+          echo
+          df -h "$GITHUB_WORKSPACE"
+
+          AVAILABLE_KB="$(df -Pk "$GITHUB_WORKSPACE" | awk 'END {print $4}')"
+          AVAILABLE_GIB=$((AVAILABLE_KB / 1024 / 1024))
+          echo "Available workspace disk: ${AVAILABLE_GIB} GiB"
+
+          {
+            echo "## WarpBuild runner capacity"
+            echo "- CPU threads: $(nproc)"
+            echo "- Available RAM:"
+            echo '  ```'
+            free -h
+            echo '  ```'
+            echo "- Workspace disk:"
+            echo '  ```'
+            df -h "$GITHUB_WORKSPACE"
+            echo '  ```'
+            echo "- Free workspace disk: ${AVAILABLE_GIB} GiB"
+            if [ "$AVAILABLE_KB" -ge 262144000 ]; then
+              echo "- 250 GiB build-disk threshold: PASS"
+            else
+              echo "- 250 GiB build-disk threshold: NOT MET"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$AVAILABLE_KB" -ge 262144000 ]; then
+            echo "Capacity check: disk threshold met."
+          else
+            echo "::warning::This runner does not have 250 GiB free in the workspace; do not start the full LineageOS build on this configuration."
+          fi
