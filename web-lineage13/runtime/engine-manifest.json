@@ -1,0 +1,17 @@
+{
+  "engine": "QEMU-WASM",
+  "source": "ktock/qemu-wasm",
+  "sourceUrl": "https://github.com/ktock/qemu-wasm",
+  "commit": "0ef7b4e2814b231705d8371dd7997f5b72e70baf",
+  "qemuVersion": "8.2.0",
+  "target": "aarch64-softmmu",
+  "license": "GPL-2.0",
+  "status": "not_built",
+  "entrypoint": "./engine/qemu-system-aarch64.js",
+  "wasm": "./engine/qemu-system-aarch64.wasm",
+  "worker": "./engine/qemu-system-aarch64.worker.js",
+  "display": "SDL2 canvas target planned; browser rendering not verified",
+  "threading": "pthreads; requires cross-origin isolation headers",
+  "apexUi": "original",
+  "apexBootManager": "original"
+}

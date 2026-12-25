@@ -1,0 +1,15 @@
+{
+  "androidRelease": "15",
+  "androidApi": 35,
+  "lineageVersion": "22.2",
+  "machine": "QEMU virt / ARM64",
+  "source": "jqssun/android-lineage-qemu",
+  "sourceUrl": "https://github.com/jqssun/android-lineage-qemu",
+  "release": "v2025.10.11",
+  "asset": "UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip",
+  "assetBytes": 959333126,
+  "status": "candidate_not_integrated",
+  "format": "UTM VM archive containing QEMU guest disks and firmware",
+  "note": "The archive has not yet been extracted, converted, uploaded, or boot-tested in QEMU-WASM.",
+  "qemuArguments": []
+}

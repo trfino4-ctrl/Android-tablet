@@ -1,49 +1,58 @@
-# APEX Web Android 15 — Mobile Browser Runtime
+# APEX Web — Android 15 / LineageOS 22.2
 
-## Target
+## User-visible requirement
 
-Test Android 15 / LineageOS 22.2 ARM64 in Chrome on an Android phone. This is a browser guest, not Android TV or an installed APK.
+Opening the APEX website starts the APEX boot manager automatically. The guest must render inside the same page. There is no external runtime link, nested tab, embedded third-party website, or manual boot button.
 
-## Runtime used for the first test
+## Ownership boundary
 
-The APEX launch action opens [WasmDroid](https://wasmdroid.dev/), whose published project supports Android 15 (LineageOS 22.2) in a browser tab. Select **Android 15** in its version picker.
+APEX owns:
+- The web interface and display surface.
+- The browser feature checks and boot manager.
+- Runtime configuration, asset discovery, boot orchestration, diagnostics and error reporting.
+- The website-to-engine integration and future input mapping.
 
-- Project: [Aditya1404Sal/wasmdroid](https://github.com/Aditya1404Sal/wasmdroid)
-- Release: `v12.0.0`
-- Android engine: [Unkernel](https://github.com/Aditya1404Sal/unkernel), Android port branch `wasmdroid/v3`
+APEX does not claim ownership of the emulator engine or the LineageOS system image.
 
-The runtime's documented execution path is:
-1. Android-enabled Linux kernel compiled to WebAssembly.
-2. ARM64 user-space execution on Unkernel's ARM64 emulator, with JIT translation of guest instructions to WebAssembly.
-3. Mesa virgl / virglrenderer for OpenGL ES through browser WebGL2.
-4. Web Workers and OPFS-backed persistent browser storage.
+## Selected engine
 
-## APEX integration status
+The initial engine candidate is QEMU-WASM:
+- Source: https://github.com/ktock/qemu-wasm
+- Pinned source commit: `0ef7b4e2814b231705d8371dd7997f5b72e70baf`
+- QEMU version: `8.2.0`
+- Build target: `aarch64-softmmu`
+- License: GPL-2.0 for QEMU as a whole; individual source files and bundled components retain their own licenses.
 
-The current APEX page has been retargeted to Android 15 and includes:
-- Browser checks for WebAssembly, JSPI, WebGL2, HTTPS and OPFS.
-- A direct launch action to the published Android 15 browser runtime.
-- An ARM64 JIT / WebAssembly architecture description.
-- A copyable device compatibility report.
+The pinned source is fetched by the APEX GitHub Actions build. We do not copy the QEMU web demo or its UI into APEX. Our page, boot manager and integration are authored in this repository.
 
-Important distinction: this first test uses the upstream hosted runtime. APEX does **not** yet host its own Android image, kernel bundle, renderer, snapshots or relay, and the Android guest has not yet been boot-tested on the user's device. The next integration phase is to mirror and pin the upstream source and runtime assets under APEX hosting, then run independent smoke tests.
+The engine build workflow attempts an Emscripten SDL2 canvas build. Compilation does not prove that the LineageOS graphics stack works in the browser. The generated engine bundle must be tested separately.
 
-## How to test
+## Selected guest image candidate
 
-1. Open the APEX Web page over HTTPS.
-2. Tap **Telefonu kontrol et** and copy the report if any required feature is missing.
-3. Tap **Android 15'i tarayıcıda aç**.
-4. On WasmDroid, choose **Android 15** (LineageOS 22.2), then start the phone.
-5. Report whether the LineageOS home screen appears, how long the first boot takes, and any visible error.
+Candidate source: https://github.com/jqssun/android-lineage-qemu/releases/tag/v2025.10.11
 
-The upstream project documents Chrome on Android, JSPI and WebGL2 as runtime requirements. Initial startup downloads a large system image and browser snapshot; keep sufficient free storage and use Wi-Fi if possible.
+Candidate package:
+`UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip`
 
-## Compatibility scope
+This is a QEMU VM image candidate targeting `virtio_arm64only`, not an APEX-owned ROM. Its archive contents, redistribution rights, disk layout, firmware requirements and QEMU-WASM compatibility must be checked before use. The archive is approximately 959 MB and has not been downloaded, extracted or tested by this change.
 
-The initial target is ARM64 Android applications. Compatibility is not universal: 32-bit-only applications, Vulkan-only rendering, DRM, device attestation, anti-cheat and hardware-specific services may not work. Each app must be tested separately.
+## Automatic boot flow
 
-## References
+1. APEX loads its own boot manager when the page loads.
+2. The boot manager checks browser capabilities, including secure context, WebAssembly, WebGL2, SharedArrayBuffer and cross-origin isolation.
+3. It reads the local APEX engine and guest-image manifests.
+4. When a compiled QEMU-WASM bundle and a prepared guest image are deployed, the manager imports the local engine and starts the virtual machine on the page canvas.
 
-- [WasmDroid project and Android 15 browser support](https://github.com/Aditya1404Sal/wasmdroid)
-- [WasmDroid browser runtime](https://wasmdroid.dev/)
-- [Unkernel ARM64 JIT and WebAssembly Linux kernel](https://github.com/Aditya1404Sal/unkernel)
+If the engine or image is not present, the page reports the exact missing stage. It never redirects to a third-party website and never fakes a successful Android boot.
+
+## Current verified status
+
+- APEX UI and automatic boot-manager entry point: implemented in this branch.
+- WasmDroid link and submodule: removed from this branch.
+- QEMU-WASM upstream source: commit pinned.
+- QEMU-WASM build workflow: added, not yet proven successful.
+- SDL2/Canvas rendering: planned and not yet verified.
+- LineageOS 22.2 VM archive: identified as a candidate, not integrated.
+- Actual Android boot, Android home screen, touch input and mobile performance: not verified.
+
+A successful CI compile of QEMU-WASM would verify only that the engine bundle compiles. It would not prove a LineageOS boot.

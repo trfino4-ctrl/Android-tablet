@@ -8,32 +8,44 @@ const requiredFiles = [
   "web-lineage13/manifest.webmanifest",
   "web-lineage13/sw.js",
   "web-lineage13/_headers",
+  "web-lineage13/runtime/engine-manifest.json",
+  "web-lineage13/runtime/guest-image-manifest.json",
+  "config/web-lineage20-arm64.json",
   "docs/WEB-LINEAGE13-MOBILE.md",
-  "docs/MOBILE-GAME-COMPATIBILITY.md",
-  "config/web-lineage20-arm64.json"
+  "docs/APEX-WEB-ENGINE-LICENSES.md",
+  "scripts/build-qemu-wasm-arm64.sh"
 ];
+
 for (const file of requiredFiles) await access(file, constants.R_OK);
 
 const config = JSON.parse(await readFile("config/web-lineage20-arm64.json", "utf8"));
+const engine = JSON.parse(await readFile("web-lineage13/runtime/engine-manifest.json", "utf8"));
+const guest = JSON.parse(await readFile("web-lineage13/runtime/guest-image-manifest.json", "utf8"));
 const manifest = JSON.parse(await readFile("web-lineage13/manifest.webmanifest", "utf8"));
 const html = await readFile("web-lineage13/index.html", "utf8");
 const app = await readFile("web-lineage13/app.js", "utf8");
-const headers = await readFile("web-lineage13/_headers", "utf8");
-
 const failures = [];
+
 if (config.android_release !== "15" || config.android_api !== 35 || config.lineage_branch !== "lineage-22.2") failures.push("Android 15 / LineageOS 22.2 target mismatch.");
-if (config.architecture !== "arm64-v8a") failures.push("Android guest architecture must be ARM64.");
-if (config.runtime.provider !== "Aditya1404Sal/wasmdroid" || config.runtime.release !== "v12.0.0") failures.push("WasmDroid Android 15 runtime release mismatch.");
-if (config.runtime.engine !== "unkernel" || config.runtime.engine_branch !== "wasmdroid/v3" || config.runtime.arm64_jit !== true) failures.push("ARM64 JIT engine configuration mismatch.");
-if (config.status.apex_self_hosted_runtime !== false || config.status.browser_boot_verified_on_user_device !== false) failures.push("Do not claim APEX hosting or device boot verification prematurely.");
-if (manifest.name !== "APEX Web Android 15") failures.push("PWA manifest name mismatch.");
-if (!html.includes('id="boot-button"') || !html.includes("https://wasmdroid.dev/")) failures.push("Android 15 runtime launch link is missing.");
-if (!html.includes('id="probe-button"')) failures.push("The browser diagnostics action is missing.");
-if (!app.includes("WebAssembly?.Suspending") || !app.toLowerCase().includes("webgl2")) failures.push("JSPI/WebGL2 diagnostics are missing.");
-if (!headers.includes("Cross-Origin-Opener-Policy: same-origin") || !headers.includes("Cross-Origin-Embedder-Policy: require-corp")) failures.push("COOP/COEP headers are required for shared-memory workers.");
-if (html.includes("Android 13") || html.includes("LineageOS 20") || app.includes("Android 13")) failures.push("Obsolete Android 13 labels remain in the active browser shell.");
-if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
-console.log("APEX mobile shell checks passed.");
-console.log("Target: Android 15 / LineageOS 22.2 / ARM64.");
-console.log("Runtime: WasmDroid v12 with Unkernel ARM64 JIT and WebGL2.");
-console.log("APEX self-hosting and user-device boot remain unverified and are correctly marked as such.");
+if (config.architecture !== "arm64-v8a") failures.push("Guest architecture must be ARM64.");
+if (config.boot.mode !== "automatic_on_page_load" || config.boot.same_page !== true || config.boot.external_redirect !== false) failures.push("Automatic same-page boot policy mismatch.");
+if (config.runtime.provider !== "ktock/qemu-wasm" || config.runtime.target !== "aarch64-softmmu") failures.push("Pinned QEMU-WASM AArch64 engine mismatch.");
+if (config.runtime.commit !== "0ef7b4e2814b231705d8371dd7997f5b72e70baf" || engine.commit !== config.runtime.commit) failures.push("QEMU-WASM source pin mismatch.");
+if (config.status.qemu_wasm_build_verified !== false || config.status.lineageos_boot_verified !== false) failures.push("Do not claim an unverified engine build or Android guest boot.");
+if (guest.lineageVersion !== "22.2" || guest.androidRelease !== "15" || guest.status === "ready") failures.push("LineageOS image must remain a candidate until integrated and tested.");
+if (manifest.name !== "APEX LineageOS 22.2") failures.push("PWA identity mismatch.");
+if (!html.includes('id="guest-display"') || !html.includes('id="boot-log"')) failures.push("APEX display or boot log is missing.");
+if (!app.includes('document.addEventListener("DOMContentLoaded"') || !app.includes("autoBoot()")) failures.push("Boot manager must run automatically on page load.");
+if (/wasmdroid|unkernel|href=["']https?:\/\//i.test(html + app)) failures.push("A third-party runtime redirect or old engine reference remains.");
+if (/<iframe\b/i.test(html)) failures.push("The APEX page must not embed another website.");
+if (/id=["']boot-button["']|id=["']probe-button["']/i.test(html)) failures.push("Manual boot or old diagnostic button remains.");
+
+if (failures.length) {
+  console.error(failures.join("\n"));
+  process.exit(1);
+}
+
+console.log("APEX web shell checks passed.");
+console.log("Automatic same-page boot manager is present.");
+console.log("Engine: pinned QEMU-WASM AArch64 source; build not yet verified.");
+console.log("Guest: LineageOS 22.2 candidate; not integrated or boot-tested.");

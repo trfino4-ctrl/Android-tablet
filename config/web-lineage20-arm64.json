@@ -5,46 +5,63 @@
   "android_api": 35,
   "lineage_branch": "lineage-22.2",
   "architecture": "arm64-v8a",
+  "boot": {
+    "mode": "automatic_on_page_load",
+    "same_page": true,
+    "external_redirect": false,
+    "nested_tabs": false,
+    "manager": "APEX original JavaScript boot manager"
+  },
   "runtime": {
-    "provider": "Aditya1404Sal/wasmdroid",
-    "release": "v12.0.0",
-    "url": "https://wasmdroid.dev/",
-    "engine": "unkernel",
-    "engine_branch": "wasmdroid/v3",
-    "arm64_jit": true,
-    "graphics": "Mesa-virgl-WebGL2",
-    "persistence": "OPFS",
-    "execution": "in-browser"
+    "provider": "ktock/qemu-wasm",
+    "source_url": "https://github.com/ktock/qemu-wasm",
+    "commit": "0ef7b4e2814b231705d8371dd7997f5b72e70baf",
+    "version": "8.2.0",
+    "engine": "QEMU TCG / AArch64 system emulation",
+    "target": "aarch64-softmmu",
+    "license": "GPL-2.0",
+    "browser_output": "SDL2 canvas planned; not verified",
+    "threading": true,
+    "memory_mib": 3072,
+    "source_policy": "Use the pinned upstream engine only; APEX UI and integration are original."
+  },
+  "guest_image": {
+    "provider": "jqssun/android-lineage-qemu",
+    "release": "v2025.10.11",
+    "asset": "UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip",
+    "target": "virtio_arm64only",
+    "license_review": "Required before redistribution",
+    "status": "candidate_not_integrated"
   },
   "status": {
-    "android15_runtime_available_upstream": true,
-    "runtime_source_reviewed": true,
+    "qemu_source_pinned": true,
+    "qemu_wasm_build_verified": false,
     "apex_self_hosted_runtime": false,
-    "apex_native_runtime_integration": false,
+    "native_display_verified": false,
+    "guest_image_integrated": false,
+    "lineageos_boot_verified": false,
     "browser_boot_verified_on_user_device": false
   },
   "mobile_profile": {
     "browser": "Chrome on Android",
-    "initial_resolution": "1080p",
-    "cpu_workers": 4,
-    "require_webgl2": true,
-    "require_jspi": true,
     "require_secure_context": true,
+    "require_webassembly": true,
+    "require_webgl2": true,
+    "require_shared_array_buffer": true,
+    "require_cross_origin_isolation": true,
     "persistent_storage": "OPFS"
   },
   "compatibility": {
     "initial_abi": ["arm64-v8a"],
     "arm32_translation": false,
-    "opengl_es_via_virgl": true,
-    "vulkan_translation": "not guaranteed",
     "per_app_test_required": true,
     "universal_app_compatibility_claimed": false
   },
   "notes": [
-    "The first test launches the upstream WasmDroid Android 15 runtime in the browser.",
-    "The runtime includes an ARM64 emulator/JIT and WebAssembly Linux kernel.",
-    "APEX currently links to the upstream hosted runtime; it does not yet mirror the complete runtime image, snapshots, renderer, or relay.",
-    "Do not describe the APEX-hosted Android 15 image as built until the runtime and image are independently hosted and boot-tested.",
-    "Android app compatibility is limited to the upstream runtime's supported ARM64 ABI and graphics features."
+    "APEX does not use or embed WasmDroid.",
+    "QEMU-WASM is the selected external engine; APEX owns its web interface, boot manager, configuration and integration code.",
+    "The selected LineageOS image is a third-party QEMU VM build and remains a candidate until its license, archive contents and boot compatibility are verified.",
+    "The website starts its boot manager automatically on load, but the Android guest is not yet bootable because the QEMU bundle and prepared image are not deployed.",
+    "No successful LineageOS boot or mobile performance has been claimed."
   ]
 }

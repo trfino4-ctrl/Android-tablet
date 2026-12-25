@@ -1,0 +1,50 @@
+name: Build APEX QEMU-WASM AArch64 engine
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - web-lineage13-mobile
+    paths:
+      - "scripts/build-qemu-wasm-arm64.sh"
+      - "web-lineage13/runtime/engine-manifest.json"
+      - ".github/workflows/apex-qemu-wasm-engine.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-qemu-wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout APEX project
+        uses: actions/checkout@v4
+      - name: Checkout pinned QEMU-WASM engine source
+        uses: actions/checkout@v4
+        with:
+          repository: ktock/qemu-wasm
+          ref: 0ef7b4e2814b231705d8371dd7997f5b72e70baf
+          path: third_party/qemu-wasm
+          persist-credentials: false
+      - name: Verify the exact engine source revision
+        run: |
+          test "$(git -C third_party/qemu-wasm rev-parse HEAD)" = "0ef7b4e2814b231705d8371dd7997f5b72e70baf"
+          test "$(cat third_party/qemu-wasm/VERSION)" = "8.2.0"
+      - name: Build Emscripten toolchain image
+        run: docker build -t apex-qemu-wasm-builder third_party/qemu-wasm
+      - name: Compile AArch64 QEMU for WebAssembly
+        run: |
+          docker run -d --name apex-qemu-wasm-builder             -v "$GITHUB_WORKSPACE/third_party/qemu-wasm:/qemu:ro"             -v "$GITHUB_WORKSPACE:/apex"             apex-qemu-wasm-builder
+          docker exec             -e QEMU_SOURCE_DIR=/qemu             -e APEX_OUTPUT_DIR=/apex/dist/engine             -e BUILD_JOBS=2             apex-qemu-wasm-builder             bash /apex/scripts/build-qemu-wasm-arm64.sh
+          test -s dist/engine/qemu-system-aarch64.js
+          test -s dist/engine/qemu-system-aarch64.wasm
+          test -s dist/engine/QEMU-COPYING
+          cat dist/engine/SHA256SUMS
+      - name: Upload compiled engine bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-qemu-wasm-aarch64
+          path: dist/engine/
+          if-no-files-found: error
+          retention-days: 14

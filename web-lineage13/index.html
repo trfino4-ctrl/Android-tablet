@@ -3,84 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#090d14">
-  <meta name="description" content="APEX Web — Android 15 / LineageOS 22.2 ARM64 tarayıcı çalışma alanı.">
-  <title>APEX Web · Android 15</title>
+  <meta name="theme-color" content="#05070b">
+  <meta name="description" content="APEX kendi boot yöneticisiyle LineageOS 22.2 Android 15 sanal sistemini aynı sayfada başlatır.">
+  <title>APEX · LineageOS 22.2</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <div class="shell">
+  <main class="apex-shell">
     <header class="topbar">
-      <a class="brand" href="./" aria-label="APEX ana sayfa">
-        <span class="brand-mark">A</span>
-        <span>APEX <strong>WEB</strong></span>
-      </a>
-      <span class="target-tag">ANDROID 15 · API 35</span>
+      <div class="brand"><span class="brand-mark">A</span><span>APEX <b>SYSTEM</b></span></div>
+      <span class="target-pill">ANDROID 15 · ARM64</span>
     </header>
-
-    <main>
-      <section class="intro">
-        <p class="eyebrow"><span class="pulse"></span> MOBILE WASM RUNTIME</p>
-        <h1>LineageOS 22.2<span>.</span></h1>
-        <p class="lead">Gerçek Android 15 ARM64 çalışma ortamını telefonunun Chrome tarayıcısında başlat ve test et.</p>
-        <div class="version-row">
-          <span class="version-pill">Android 15</span>
-          <span class="version-pill">LineageOS 22.2</span>
-          <span class="version-pill">ARM64 JIT · WASM</span>
+    <section class="boot-screen" aria-labelledby="system-title">
+      <div class="boot-heading">
+        <p class="eyebrow"><span class="pulse"></span> APEX BOOT MANAGER</p>
+        <h1 id="system-title">LineageOS <span>22.2</span></h1>
+        <p class="subtitle">Android 15 · API 35 · ARM64 sanal sistem</p>
+      </div>
+      <div class="display-frame" id="display-frame">
+        <canvas id="guest-display" aria-label="LineageOS ekranı"></canvas>
+        <div class="display-placeholder" id="display-placeholder">
+          <div class="boot-orbit" aria-hidden="true"><span></span><i></i></div>
+          <strong id="phase-title">APEX başlatılıyor</strong>
+          <span id="phase-detail">Tarayıcı ve yerel motor kontrol ediliyor…</span>
         </div>
+        <div class="display-corner">APEX / VIRTUAL DEVICE 01</div>
+      </div>
+      <section class="status-panel" aria-live="polite">
+        <div class="status-heading">
+          <div><p class="eyebrow">OTOMATİK AÇILIŞ</p><h2 id="status-title">Boot zinciri çalışıyor</h2></div>
+          <span class="status-chip" id="status-chip" data-state="working">BAŞLATILIYOR</span>
+        </div>
+        <div class="boot-track" role="progressbar" aria-label="Boot aşaması" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1">
+          <span class="track-segment active"></span><span class="track-segment"></span><span class="track-segment"></span><span class="track-segment"></span>
+        </div>
+        <div class="boot-stages">
+          <div class="stage" data-stage="browser"><span class="stage-dot"></span><span>Tarayıcı</span></div>
+          <div class="stage" data-stage="engine"><span class="stage-dot"></span><span>QEMU motoru</span></div>
+          <div class="stage" data-stage="image"><span class="stage-dot"></span><span>LineageOS imajı</span></div>
+          <div class="stage" data-stage="guest"><span class="stage-dot"></span><span>Android açılışı</span></div>
+        </div>
+        <div class="boot-message" id="boot-message">APEX aynı sayfa içinde otomatik açılış hazırlığı yapıyor.</div>
       </section>
-
-      <section class="runtime-card" aria-labelledby="runtime-title">
-        <div class="card-heading">
-          <div>
-            <p class="eyebrow">CİHAZ ANALİZİ</p>
-            <h2 id="runtime-title">Tarayıcı uyumluluğu</h2>
-          </div>
-          <span class="status-chip" id="overall-status" data-state="idle">Kontrol bekliyor</span>
-        </div>
-        <p class="card-copy">Başlatmadan önce WebAssembly, JSPI, WebGL2 ve tarayıcı depolama desteğini kontrol et.</p>
-        <div class="checks" id="checks" aria-live="polite">
-          <div class="check-placeholder">Kontrol başlatılmadı.</div>
-        </div>
-        <div class="device-summary" id="device-summary">
-          <div><span>İşlemci iş parçacığı</span><strong id="cpu-value">—</strong></div>
-          <div><span>Tarayıcı bellek bilgisi</span><strong id="memory-value">—</strong></div>
-          <div><span>Grafik işlemcisi</span><strong id="gpu-value">—</strong></div>
-        </div>
-        <div class="actions">
-          <button class="button button-primary" id="probe-button" type="button">Telefonu kontrol et</button>
-          <button class="button button-secondary" id="copy-button" type="button" disabled>Raporu kopyala</button>
-        </div>
-      </section>
-
-      <section class="boot-card" aria-labelledby="boot-title">
-        <div class="boot-icon" aria-hidden="true">⌁</div>
-        <div class="boot-content">
-          <p class="eyebrow">ANDROID 15 · GERÇEK WASM/JIT MOTORU</p>
-          <h2 id="boot-title">LineageOS 22.2'yi başlat</h2>
-          <p>Android 15, tarayıcıda çalışan Unkernel ARM64 emülatörü ve JIT çeviricisiyle açılır. Grafikler WebGL2 üzerinden işlenir. İlk açılışta sistem dosyaları indirileceği için bağlantı ve boş depolama alanı gerekir.</p>
-          <a class="button button-primary runtime-launch" href="https://wasmdroid.dev/" id="boot-button">Android 15'i tarayıcıda aç</a>
-          <p class="boot-note" id="boot-note">Başlatma, Android 15 tarayıcı motorunun kendi sayfasında yapılır. APEX bu sürümde motoru dış kaynaktan açar; henüz kendi sunucusunda barındırmaz.</p>
-        </div>
-      </section>
-
-      <section class="engine-card" aria-label="Çevirici mimarisi">
-        <div class="engine-title"><span class="engine-dot"></span><span>ARM64 → WEBASSEMBLY ÇEVİRİCİ</span></div>
-        <h2>Unkernel + ARM64 JIT</h2>
-        <p>Android'in ARM64 kullanıcı alanı talimatları çalışma sırasında WebAssembly'ye çevrilir. Linux çekirdeği WASM olarak çalışır; Android grafik çizimleri Mesa/virgl ve WebGL2 hattına aktarılır.</p>
-        <div class="engine-tags">
-          <span>ARM64 JIT</span><span>WebAssembly</span><span>Web Workers</span><span>WebGL2</span><span>OPFS</span>
-        </div>
-        <p class="boot-note">Motor kaynağı: WasmDroid / Unkernel. APEX'in bağımsız motor çatallaması ve kendi imaj deposu henüz tamamlanmadı.</p>
-      </section>
-    </main>
-
+      <details class="console-panel">
+        <summary>APEX sistem günlüğü <span id="log-count">0 satır</span></summary>
+        <pre id="boot-log">[APEX] Kendi boot yöneticisi başlatıldı.</pre>
+      </details>
+    </section>
     <footer>
-      <span>APEX · WEB ANDROID 15</span>
-      <span>Önce açılış testi, sonra APEX'e yerel entegrasyon.</span>
+      <span>APEX · KENDİ ARAYÜZÜMÜZ VE BOOT YÖNETİCİMİZ</span>
+      <span id="runtime-label">MOTOR: QEMU-WASM · AARCH64</span>
     </footer>
-  </div>
+  </main>
 </body>
 </html>

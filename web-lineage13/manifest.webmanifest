@@ -1,13 +1,13 @@
 {
   "id": "./",
-  "name": "APEX Web Android 15",
+  "name": "APEX LineageOS 22.2",
   "short_name": "APEX Android 15",
-  "description": "Android 15 / LineageOS 22.2 ARM64 tarayıcı çalışma alanı.",
+  "description": "APEX kendi boot yöneticisiyle LineageOS 22.2 Android 15 sistemini aynı sayfada başlatır.",
   "lang": "tr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#090d14",
-  "theme_color": "#090d14"
+  "orientation": "landscape",
+  "background_color": "#05070b",
+  "theme_color": "#05070b"
 }

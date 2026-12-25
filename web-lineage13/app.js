@@ -1,132 +1,164 @@
 const $ = (selector) => document.querySelector(selector);
+const logNode = $("#boot-log");
+const logCount = $("#log-count");
+const statusChip = $("#status-chip");
+const statusTitle = $("#status-title");
+const phaseTitle = $("#phase-title");
+const phaseDetail = $("#phase-detail");
+const bootMessage = $("#boot-message");
+const placeholder = $("#display-placeholder");
+const canvas = $("#guest-display");
+const stages = ["browser", "engine", "image", "guest"];
+const lines = [];
 
-const checksRoot = $("#checks");
-const statusChip = $("#overall-status");
-const probeButton = $("#probe-button");
-const copyButton = $("#copy-button");
-let lastReport = null;
-
-function addCheck(name, detail, state, result) {
-  const row = document.createElement("div");
-  row.className = "check-row";
-  const label = document.createElement("div");
-  label.className = "check-label";
-  label.textContent = name;
-  const sub = document.createElement("span");
-  sub.className = "check-detail";
-  sub.textContent = detail;
-  label.append(sub);
-  const status = document.createElement("span");
-  status.className = "check-result";
-  status.dataset.state = state;
-  status.textContent = result;
-  row.append(label, status);
-  checksRoot.append(row);
+function log(message) {
+  const stamp = new Date().toLocaleTimeString("tr-TR", { hour12: false });
+  lines.push(`[${stamp}] ${String(message)}`);
+  if (lines.length > 36) lines.shift();
+  logNode.textContent = lines.join("\n");
+  logCount.textContent = `${lines.length} satır`;
 }
 
-function inspectWebGL2() {
-  try {
-    const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl2", { powerPreference: "high-performance" });
-    if (!gl) return null;
-    const debug = gl.getExtension("WEBGL_debug_renderer_info");
-    const renderer = debug
-      ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
-      : gl.getParameter(gl.RENDERER);
-    return { renderer: String(renderer || "WebGL2 destekli GPU") };
-  } catch {
-    return null;
-  }
+function setStage(name, state) {
+  const element = document.querySelector(`[data-stage="${name}"]`);
+  if (element) element.dataset.state = state;
+  const index = stages.indexOf(name);
+  const segments = document.querySelectorAll(".track-segment");
+  segments.forEach((segment, i) => {
+    segment.classList.toggle("done", i < index || (state === "done" && i === index));
+    segment.classList.toggle("active", i === index && state === "active");
+  });
+  const progress = document.querySelector(".boot-track");
+  if (progress) progress.setAttribute("aria-valuenow", String(Math.max(0, index + (state === "done" ? 1 : 0))));
 }
 
-function supportsJSPI() {
-  return typeof WebAssembly?.Suspending === "function"
-    && typeof WebAssembly?.promising === "function";
+function setStatus(title, message, state = "working") {
+  statusTitle.textContent = title;
+  bootMessage.textContent = message;
+  statusChip.dataset.state = state;
+  statusChip.textContent = state === "ok" ? "HAZIR" : state === "bad" ? "BEKLİYOR" : "BAŞLATILIYOR";
+  phaseTitle.textContent = title;
+  phaseDetail.textContent = message;
 }
 
-async function inspectDevice() {
-  probeButton.disabled = true;
-  probeButton.textContent = "Kontrol ediliyor…";
-  copyButton.disabled = true;
-  checksRoot.replaceChildren();
-
-  const wasm = typeof WebAssembly === "object"
-    && typeof WebAssembly.compile === "function"
-    && typeof WebAssembly.instantiate === "function";
-  const jspi = supportsJSPI();
-  const webgl = inspectWebGL2();
-  const opfs = Boolean(navigator.storage
-    && typeof navigator.storage.getDirectory === "function");
-  const secure = window.isSecureContext;
-  const cpus = Number(navigator.hardwareConcurrency || 0);
-  const memory = Number(navigator.deviceMemory || 0);
-
-  const items = [
-    { name: "WebAssembly", detail: "WASM modül desteği", ok: wasm, required: true },
-    { name: "JSPI", detail: "WASM ↔ JavaScript çağrı köprüsü", ok: jspi, required: true },
-    { name: "WebGL 2", detail: webgl?.renderer || "Grafik bağlamı açılamadı", ok: Boolean(webgl), required: true },
-    { name: "OPFS", detail: "Kalıcı tarayıcı dosya sistemi", ok: opfs, required: false },
-    { name: "HTTPS", detail: "Güvenli tarayıcı bağlamı", ok: secure, required: true }
-  ];
-
-  for (const item of items) {
-    const state = item.ok ? "ok" : (item.required ? "bad" : "optional");
-    const result = item.ok ? "HAZIR" : (item.required ? "GEREKLİ" : "İSTEĞE BAĞLI");
-    addCheck(item.name, item.detail, state, result);
-  }
-
-  $("#cpu-value").textContent = cpus ? String(cpus) : "Bilinmiyor";
-  $("#memory-value").textContent = memory ? `Yaklaşık ${memory} GB` : "Tarayıcı bildirmiyor";
-  $("#gpu-value").textContent = webgl?.renderer || "Bulunamadı";
-
-  const ready = items.filter(item => item.required).every(item => item.ok);
-  statusChip.dataset.state = ready ? "ok" : "warn";
-  statusChip.textContent = ready ? "Temel özellikler hazır" : "Eksik özellik var";
-
-  lastReport = {
-    product: "APEX Web Android 15",
-    target: "Android 15 / LineageOS 22.2 / ARM64",
-    checkedAt: new Date().toISOString(),
-    userAgent: navigator.userAgent,
-    secureContext: secure,
-    webAssembly: wasm,
-    jspi,
-    webgl2: Boolean(webgl),
-    webglRenderer: webgl?.renderer || null,
-    opfs,
-    hardwareConcurrency: cpus || null,
-    deviceMemoryGiB: memory || null,
-    requiredFeaturesReady: ready,
-    runtimeProvider: "WasmDroid / Unkernel",
-    runtimeLaunchUrl: "https://wasmdroid.dev/"
+function inspectBrowser() {
+  let webgl2 = false;
+  try { webgl2 = Boolean(document.createElement("canvas").getContext("webgl2")); }
+  catch { webgl2 = false; }
+  return {
+    secure: window.isSecureContext,
+    wasm: typeof WebAssembly === "object" && typeof WebAssembly.instantiate === "function",
+    worker: typeof Worker === "function",
+    sharedMemory: typeof SharedArrayBuffer === "function",
+    isolated: window.crossOriginIsolated === true,
+    webgl2,
+    opfs: Boolean(navigator.storage && typeof navigator.storage.getDirectory === "function")
   };
-  copyButton.disabled = false;
-  probeButton.disabled = false;
-  probeButton.textContent = "Yeniden kontrol et";
 }
 
-probeButton.addEventListener("click", () => {
-  inspectDevice().catch((error) => {
-    statusChip.dataset.state = "warn";
-    statusChip.textContent = "Kontrol hatası";
-    checksRoot.textContent = error instanceof Error ? error.message : "Bilinmeyen hata";
-    probeButton.disabled = false;
-    probeButton.textContent = "Tekrar dene";
-  });
-});
+async function readJson(path) {
+  const response = await fetch(path, { cache: "no-store" });
+  if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
+  return response.json();
+}
 
-copyButton.addEventListener("click", async () => {
-  if (!lastReport) return;
-  try {
-    await navigator.clipboard.writeText(JSON.stringify(lastReport, null, 2));
-    copyButton.textContent = "Kopyalandı";
-  } catch {
-    copyButton.textContent = "Kopyalama izni yok";
+async function bootGuest(engine, guest) {
+  const moduleUrl = new URL(engine.entrypoint, document.baseURI);
+  const moduleResponse = await fetch(moduleUrl, { method: "HEAD", cache: "no-store" });
+  if (!moduleResponse.ok) throw new Error("QEMU-WASM giriş dosyası bulunamadı.");
+  const wasmResponse = await fetch(new URL(engine.wasm, document.baseURI), { method: "HEAD", cache: "no-store" });
+  if (!wasmResponse.ok) throw new Error("QEMU-WASM WebAssembly dosyası bulunamadı.");
+  if (!Array.isArray(guest.qemuArguments) || guest.qemuArguments.length === 0) {
+    throw new Error("LineageOS imajı için doğrulanmış QEMU boot argümanları henüz tanımlanmadı.");
   }
-});
-
-if ("serviceWorker" in navigator && window.isSecureContext) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
+  const imported = await import(moduleUrl.href);
+  const createModule = imported.default || imported;
+  if (typeof createModule !== "function") throw new Error("QEMU-WASM modül başlatıcısı geçersiz.");
+  placeholder.hidden = true;
+  const moduleConfig = {
+    canvas,
+    arguments: guest.qemuArguments,
+    print: (message) => log(message),
+    printErr: (message) => log(`QEMU: ${message}`),
+    locateFile: (filename) => new URL(filename, moduleUrl).href,
+    onAbort: (reason) => log(`QEMU durduruldu: ${reason}`)
+  };
+  log("QEMU-WASM modülü aynı sayfada başlatılıyor.");
+  await createModule(moduleConfig);
 }
+
+async function autoBoot() {
+  log("APEX kendi boot yöneticisini çalıştırdı.");
+  setStage("browser", "active");
+  setStatus("Tarayıcı kontrol ediliyor", "WebAssembly, bellek paylaşımı, WebGL2 ve güvenli bağlantı inceleniyor.");
+  const browser = inspectBrowser();
+  const required = ["secure", "wasm", "worker", "sharedMemory", "isolated", "webgl2"];
+  const missing = required.filter((key) => !browser[key]);
+  log(`Tarayıcı: ${JSON.stringify(browser)}`);
+
+  if (missing.length) {
+    setStage("browser", "bad");
+    setStatus("Tarayıcı hazır değil", `Eksik özellikler: ${missing.join(", ")}. Sayfa aynı sekmede kalır; harici bir site açılmaz.`, "bad");
+    log(`Gerekli tarayıcı özellikleri eksik: ${missing.join(", ")}`);
+    return;
+  }
+
+  setStage("browser", "done");
+  setStage("engine", "active");
+  let engine;
+  let guest;
+  try {
+    [engine, guest] = await Promise.all([
+      readJson("./runtime/engine-manifest.json"),
+      readJson("./runtime/guest-image-manifest.json")
+    ]);
+  } catch (error) {
+    setStage("engine", "bad");
+    setStatus("APEX runtime manifesti bulunamadı", error.message, "bad");
+    log(error.message);
+    return;
+  }
+
+  if (engine.status !== "ready") {
+    setStage("engine", "bad");
+    setStatus("APEX motor paketi hazırlanıyor", "QEMU-WASM AArch64 motoru seçildi ve kaynak kodu sabitlendi. Derlenmiş motor henüz siteye yüklenmedi; bu nedenle sahte bir Android açılışı göstermiyoruz.", "bad");
+    log(`Motor durumu: ${engine.status}. Kaynak: ${engine.source} @ ${engine.commit}`);
+    setStage("image", "active");
+    log(`LineageOS imaj adayı: ${guest.source} / ${guest.release}`);
+    log("Otomatik boot akışı hazır; motor ve misafir imajı yayınlanınca aynı sayfada devam edecek.");
+    return;
+  }
+
+  setStage("engine", "done");
+  setStage("image", "active");
+  if (guest.status !== "ready") {
+    setStage("image", "bad");
+    setStatus("LineageOS imajı hazırlanıyor", "Android 15 / LineageOS 22.2 için QEMU virt ARM64 imajı seçildi. İmaj henüz APEX boot formatına yerleştirilmedi.", "bad");
+    log(`İmaj durumu: ${guest.status}. Kaynak: ${guest.source} / ${guest.release}`);
+    return;
+  }
+
+  setStage("image", "done");
+  setStage("guest", "active");
+  setStatus("LineageOS başlatılıyor", "QEMU-WASM motoru ve yerel sistem imajı yükleniyor.");
+  try {
+    await bootGuest(engine, guest);
+    setStage("guest", "done");
+    statusChip.dataset.state = "ok";
+    statusChip.textContent = "ÇALIŞIYOR";
+    statusTitle.textContent = "QEMU başlatıcısı çalıştı";
+    bootMessage.textContent = "QEMU-WASM modülü başladı. Android ana ekranı ve kullanıcı girişi ayrıca doğrulanmalıdır.";
+    log("QEMU modül başlatıcısı tamamlandı; guest boot doğrulaması henüz yapılmadı.");
+  } catch (error) {
+    setStage("guest", "bad");
+    setStatus("Boot sırasında hata", error instanceof Error ? error.message : String(error), "bad");
+    log(error instanceof Error ? error.stack || error.message : String(error));
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  autoBoot().catch((error) => {
+    setStatus("APEX boot yöneticisi hata verdi", error instanceof Error ? error.message : String(error), "bad");
+    log(error instanceof Error ? error.stack || error.message : String(error));
+  });
+}, { once: true });
