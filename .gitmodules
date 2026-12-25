@@ -1,0 +1,3 @@
+[submodule "third_party/wasmdroid"]
+	path = third_party/wasmdroid
+	url = https://github.com/Aditya1404Sal/wasmdroid.git

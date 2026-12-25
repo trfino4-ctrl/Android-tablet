@@ -1,0 +1,13 @@
+{
+  "id": "./",
+  "name": "APEX Web LineageOS 20",
+  "short_name": "APEX Lineage 13",
+  "description": "Android 13 / LineageOS 20 için mobil tarayıcı çalışma alanı.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d14",
+  "theme_color": "#090d14"
+}

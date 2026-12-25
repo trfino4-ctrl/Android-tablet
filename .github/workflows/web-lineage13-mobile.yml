@@ -1,0 +1,53 @@
+name: Web LineageOS 13 mobile checks
+
+on:
+  push:
+    branches:
+      - web-lineage13-mobile
+    paths:
+      - "web-lineage13/**"
+      - "config/web-lineage20-arm64.json"
+      - "docs/WEB-LINEAGE13-MOBILE.md"
+      - "scripts/check-web-lineage13.mjs"
+      - ".gitmodules"
+      - ".github/workflows/web-lineage13-mobile.yml"
+  pull_request:
+    branches:
+      - web-lineage13-mobile
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-mobile-shell:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pinned runtime sources
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript syntax
+        run: node --check web-lineage13/app.js && node --check web-lineage13/sw.js
+
+      - name: Validate Android 13 target and browser requirements
+        run: node scripts/check-web-lineage13.mjs
+
+      - name: Verify submodule checkout
+        run: |
+          git submodule status --recursive
+          test -d third_party/wasmdroid/unkernel
+
+      - name: Upload mobile shell preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-web-lineage13-mobile-shell
+          path: web-lineage13/
+          if-no-files-found: error
+          retention-days: 7
