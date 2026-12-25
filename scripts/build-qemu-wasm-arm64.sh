@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "\${QEMU_SOURCE_DIR:=/qemu}"
-: "\${APEX_OUTPUT_DIR:=/apex/dist/engine}"
-: "\${BUILD_JOBS:=2}"
+: "${QEMU_SOURCE_DIR:=/qemu}"
+: "${APEX_OUTPUT_DIR:=/apex/dist/engine}"
+: "${BUILD_JOBS:=2}"
 
 cd /build
 
@@ -12,7 +12,7 @@ cd /build
 EXTRA_CFLAGS="-O3 -g -Wno-error=unused-command-line-argument -matomics -mbulk-memory -DNDEBUG -DG_DISABLE_ASSERT -D_GNU_SOURCE"
 EXTRA_LDFLAGS="-pthread -sPTHREAD_POOL_SIZE=4 -sPROXY_TO_PTHREAD=1 -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM -sALLOW_TABLE_GROWTH -sTOTAL_MEMORY=3072MB -sWASM_BIGINT -sMALLOC=mimalloc -sUSE_SDL=2 -sEXPORT_ES6=1 -sEXPORTED_RUNTIME_METHODS=getTempRet0,setTempRet0,addFunction,removeFunction,TTY,FS --js-library=/build/node_modules/xterm-pty/emscripten-pty.js"
 
-emconfigure "\${QEMU_SOURCE_DIR}/configure" \
+emconfigure "${QEMU_SOURCE_DIR}/configure" \
   --static \
   --target-list=aarch64-softmmu \
   --cpu=wasm32 \
@@ -22,21 +22,21 @@ emconfigure "\${QEMU_SOURCE_DIR}/configure" \
   --enable-sdl \
   --enable-virtfs \
   --with-coroutine=fiber \
-  --extra-cflags="\${EXTRA_CFLAGS}" \
-  --extra-cxxflags="\${EXTRA_CFLAGS}" \
-  --extra-ldflags="\${EXTRA_LDFLAGS}"
+  --extra-cflags="${EXTRA_CFLAGS}" \
+  --extra-cxxflags="${EXTRA_CFLAGS}" \
+  --extra-ldflags="${EXTRA_LDFLAGS}"
 
-emmake make -j"\${BUILD_JOBS}" qemu-system-aarch64
+emmake make -j"${BUILD_JOBS}" qemu-system-aarch64
 
-mkdir -p "\${APEX_OUTPUT_DIR}/firmware"
+mkdir -p "${APEX_OUTPUT_DIR}/firmware"
 test -s /build/qemu-system-aarch64
 test -s /build/qemu-system-aarch64.wasm
 test -s /build/qemu-system-aarch64.worker.js
 
 # Bundle matching AArch64 UEFI firmware from the pinned QEMU source tree.
-EDK2_ARCHIVE="\${QEMU_SOURCE_DIR}/pc-bios/edk2-aarch64-code.fd.bz2"
-test -s "\${EDK2_ARCHIVE}"
-python3 - "\${EDK2_ARCHIVE}" "\${APEX_OUTPUT_DIR}/firmware/edk2-aarch64-code.fd" <<'PY'
+EDK2_ARCHIVE="${QEMU_SOURCE_DIR}/pc-bios/edk2-aarch64-code.fd.bz2"
+test -s "${EDK2_ARCHIVE}"
+python3 - "${EDK2_ARCHIVE}" "${APEX_OUTPUT_DIR}/firmware/edk2-aarch64-code.fd" <<'PY'
 import bz2
 import pathlib
 import sys
@@ -50,14 +50,14 @@ if target.stat().st_size == 0:
     raise SystemExit("UEFI firmware extraction produced an empty file")
 PY
 
-cp /build/qemu-system-aarch64 "\${APEX_OUTPUT_DIR}/qemu-system-aarch64.js"
-cp /build/qemu-system-aarch64.wasm "\${APEX_OUTPUT_DIR}/qemu-system-aarch64.wasm"
-cp /build/qemu-system-aarch64.worker.js "\${APEX_OUTPUT_DIR}/qemu-system-aarch64.worker.js"
-cp "\${QEMU_SOURCE_DIR}/COPYING" "\${APEX_OUTPUT_DIR}/QEMU-COPYING"
-cp "\${QEMU_SOURCE_DIR}/LICENSE" "\${APEX_OUTPUT_DIR}/QEMU-LICENSE"
-cp "\${QEMU_SOURCE_DIR}/pc-bios/edk2-licenses.txt" "\${APEX_OUTPUT_DIR}/firmware/EDK2-LICENSES.txt"
+cp /build/qemu-system-aarch64 "${APEX_OUTPUT_DIR}/qemu-system-aarch64.js"
+cp /build/qemu-system-aarch64.wasm "${APEX_OUTPUT_DIR}/qemu-system-aarch64.wasm"
+cp /build/qemu-system-aarch64.worker.js "${APEX_OUTPUT_DIR}/qemu-system-aarch64.worker.js"
+cp "${QEMU_SOURCE_DIR}/COPYING" "${APEX_OUTPUT_DIR}/QEMU-COPYING"
+cp "${QEMU_SOURCE_DIR}/LICENSE" "${APEX_OUTPUT_DIR}/QEMU-LICENSE"
+cp "${QEMU_SOURCE_DIR}/pc-bios/edk2-licenses.txt" "${APEX_OUTPUT_DIR}/firmware/EDK2-LICENSES.txt"
 
 (
-  cd "\${APEX_OUTPUT_DIR}"
+  cd "${APEX_OUTPUT_DIR}"
   sha256sum qemu-system-aarch64.js qemu-system-aarch64.wasm qemu-system-aarch64.worker.js firmware/edk2-aarch64-code.fd > SHA256SUMS
 )
