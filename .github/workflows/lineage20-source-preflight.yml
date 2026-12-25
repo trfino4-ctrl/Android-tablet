@@ -1,0 +1,113 @@
+name: Official LineageOS 20 source preflight
+
+on:
+  push:
+    branches:
+      - android13-cuh2016-1150
+    paths:
+      - ".github/workflows/lineage20-source-preflight.yml"
+      - "docs/LINEAGEOS20-OFFICIAL-SOURCE.md"
+      - "docs/LINEAGEOS20-SOURCE-AUDIT.md"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  official-source-manifest:
+    name: Initialize and audit official LineageOS 20 manifest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out target project
+        uses: actions/checkout@v4
+
+      - name: Install Google's Repo launcher
+        run: |
+          mkdir -p "$HOME/bin"
+          curl --fail --location --retry 3             https://storage.googleapis.com/git-repo-downloads/repo             --output "$HOME/bin/repo"
+          chmod 0755 "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Initialize official LineageOS 20 manifest
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lineage20-source"
+          cd "$RUNNER_TEMP/lineage20-source"
+          repo init             -u https://github.com/LineageOS/android.git             -b lineage-20.0             --git-lfs             --no-clone-bundle
+
+          git -C .repo/manifests rev-parse HEAD | tee "$GITHUB_WORKSPACE/manifest-commit.txt"
+          cp .repo/manifests/default.xml "$GITHUB_WORKSPACE/official-default.xml"
+
+      - name: Verify manifest and inspect official PC device-tree branches
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          manifest = ET.parse("official-default.xml").getroot()
+          default = manifest.find("default")
+          remotes = {item.attrib.get("name"): item.attrib for item in manifest.findall("remote")}
+          projects = {item.attrib.get("path") for item in manifest.findall("project")}
+
+          expected_branch = "refs/heads/lineage-20.0"
+          expected_android_tag = "refs/tags/android-13.0.0_r75"
+          assert default is not None, "Manifest default element missing"
+          assert default.attrib.get("revision") == expected_branch, (
+              f"Unexpected LineageOS revision: {default.attrib.get('revision')}"
+          )
+          assert remotes.get("aosp", {}).get("revision") == expected_android_tag, (
+              f"Unexpected Android base tag: {remotes.get('aosp', {}).get('revision')}"
+          )
+          assert "device/generic/x86_64" in projects, (
+              "Generic x86_64 project was not found in the official manifest"
+          )
+
+          report = [
+              "Official LineageOS source manifest initialized successfully.",
+              f"Manifest commit: {Path('manifest-commit.txt').read_text().strip()}",
+              f"Default source branch: {expected_branch}",
+              f"Android base tag: {expected_android_tag}",
+              "Generic x86_64 manifest project: present",
+              "PS4-specific device tree: not provided by this manifest",
+              "Full repo sync: not run by this lightweight preflight",
+              "Android system image / PKG: not built",
+          ]
+          Path("source-preflight.txt").write_text("\n".join(report) + "\n")
+          PY
+
+          set +e
+          git ls-remote --exit-code --heads             https://github.com/LineageOS/android_device_pc_basic_x86_64_pc.git             refs/heads/lineage-20.0 > pc-lineage20-branch.txt
+          pc_branch_status=$?
+          set -e
+
+          if [ "$pc_branch_status" -eq 0 ]; then
+            echo "Official PC device tree has a lineage-20.0 branch." >> source-preflight.txt
+          else
+            echo "Official PC device tree has NO lineage-20.0 branch." >> source-preflight.txt
+          fi
+
+          git ls-remote --heads             https://github.com/LineageOS/android_device_pc_basic_x86_64_pc.git             | awk '{sub("refs/heads/", "", $2); print $2}'             | sort -V > pc-available-branches.txt
+
+          {
+            echo
+            echo "Published official PC device-tree branches:"
+            cat pc-available-branches.txt
+          } >> source-preflight.txt
+
+          cat source-preflight.txt
+
+      - name: Upload official source manifest audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineageos-20-official-source-preflight
+          path: |
+            manifest-commit.txt
+            official-default.xml
+            source-preflight.txt
+            pc-lineage20-branch.txt
+            pc-available-branches.txt
+          if-no-files-found: error
+          retention-days: 14
