@@ -256,7 +256,7 @@ async function locateZipEntries(file) {
     }
 
     const normalized = name.replace(/\\/g, "/");
-    const basename = (normalized.replace(/\\0/g, "").split("/").filter(Boolean).pop() || "").trim();
+    const basename = (normalized.replace(/\0/g, "").split("/").filter(Boolean).pop() || "").trim();
     if (/vda|vdb|efi|\\.(img|qcow2)$/i.test(basename)) diskCandidates.push(basename);
     // UTM archives may add wrapper folders; identify disk files by exact basename.
     if (/^vda\.img$/i.test(basename)) {
