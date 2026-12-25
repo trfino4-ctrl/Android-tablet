@@ -23,7 +23,7 @@
       "vm-utm-zip",
       "otapackage"
     ],
-    "runner_requirement": "self-hosted Linux x86_64 with at least 250 GB free disk and 16 GB RAM recommended"
+    "runner_requirement": "self-hosted Linux x86_64 with at least 300 GiB free disk and 32 GiB RAM recommended"
   },
   "runtime": {
     "project": "Aditya1404Sal/wasmdroid",
@@ -73,7 +73,7 @@
     "The official LineageOS virtio_arm64only device target has a lineage-20 branch; do not create a replacement device tree.",
     "The upstream WasmDroid release contains newer LineageOS images, not LineageOS 20.",
     "Build the Android 13 guest image from the pinned LineageOS 20 device tree, then adapt unkernel's Android image recipe and boot snapshot.",
-    "A full Android source build needs a large Linux builder; GitHub-hosted standard runners do not have enough free disk. The workflow therefore targets a suitably provisioned self-hosted runner.",
+    "Plan at least 300 GiB free disk and 32 GiB RAM for this LineageOS 20 build; general current AOSP guidance is 400 GB disk and 64 GB RAM.",
     "Only ARM64 applications are in scope for the first compatibility pass; unsupported ABIs, Vulkan features, DRM and anti-cheat may prevent individual games from running."
   ]
 }
