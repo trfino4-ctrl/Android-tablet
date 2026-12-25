@@ -37,7 +37,7 @@ if (guest.lineageVersion !== "22.2" || guest.androidRelease !== "15" || guest.st
 if (manifest.name !== "APEX LineageOS 22.2") failures.push("PWA identity mismatch.");
 if (!html.includes('id="guest-display"') || !html.includes('id="boot-log"')) failures.push("APEX display or boot log is missing.");
 if (!app.includes('document.addEventListener("DOMContentLoaded"') || !app.includes("autoBoot()")) failures.push("Boot manager must run automatically on page load.");
-if (/wasmdroid|unkernel|href=["']https?:\/\//i.test(html + app)) failures.push("A third-party runtime redirect or old engine reference remains.");
+if (/wasmdroid|unkernel|(?:window\.)?location\.(?:href|assign|replace)\s*=|window\.open\s*\(/i.test(html + app)) failures.push("A third-party runtime redirect or old engine reference remains.");
 if (/<iframe\b/i.test(html)) failures.push("The APEX page must not embed another website.");
 if (/id=["']boot-button["']|id=["']probe-button["']/i.test(html)) failures.push("Manual boot or old diagnostic button remains.");
 for (const header of ["Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy"]) {
