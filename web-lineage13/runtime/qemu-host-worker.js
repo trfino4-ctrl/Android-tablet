@@ -128,6 +128,11 @@ async function boot(data) {
     locateFile: (filename) => new URL(filename, data.moduleUrl).href,
     onAbort: (reason) => emit("ERROR", { message: "QEMU aborted: " + String(reason) }),
     preRun: (module) => {
+      // QEMU creates temporary copy-on-write overlays under /var/tmp when snapshot=on.
+      // Emscripten does not guarantee this directory exists in its virtual filesystem.
+      module.FS_createPath("/", "var", true, true);
+      module.FS_createPath("/var", "tmp", true, true);
+      module.FS_createPath("/", "tmp", true, true);
       module.FS_createPath("/", "apex", true, true);
       module.FS_createPath("/apex", "firmware", true, true);
       module.FS_createPath("/apex", "guest", true, true);
