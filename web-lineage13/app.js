@@ -88,7 +88,8 @@ function inspectBrowser() {
 
 async function ensureServiceWorker() {
   if (!("serviceWorker" in navigator)) throw new Error("Bu tarayıcı APEX disk deposu için Service Worker desteklemiyor.");
-  await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+  const registration = await navigator.serviceWorker.register("./sw.js?build=25", { scope: "./", updateViaCache: "none" });
+  await registration.update();
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
     await Promise.race([
@@ -134,7 +135,7 @@ async function smokeTestEngine(engine) {
   ]);
 
   log("QEMU-WASM ayrı Worker içinde --version testiyle doğrulanıyor.");
-  const worker = new Worker(new URL("./runtime/qemu-host-worker.js", document.baseURI));
+  const worker = new Worker(new URL("./runtime/qemu-host-worker.js?build=25", document.baseURI));
   const result = await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error("QEMU smoke testi zaman aşımına uğradı.")), 180000);
     worker.addEventListener("message", (event) => {
@@ -432,7 +433,7 @@ async function bootGuest(engine, guest, prepared) {
   ]);
 
   const offscreen = canvas.transferControlToOffscreen();
-  qemuHostWorker = new Worker(new URL("./runtime/qemu-host-worker.js", document.baseURI));
+  qemuHostWorker = new Worker(new URL("./runtime/qemu-host-worker.js?build=25", document.baseURI));
   qemuHostWorker.addEventListener("message", (event) => {
     const data = event.data || {};
     if (data.type === "LOG") log(data.message);
@@ -530,6 +531,7 @@ async function startGuestFromStorage(guest) {
 
 
 async function autoBoot() {
+  log("APEX shell build v25 etkin; sürümlü app/worker dosyaları kullanılıyor.");
   log("APEX boot yöneticisi başlatıldı; ZIP yalnızca kullanıcı tarafından seçilir.");
   try {
     await ensureServiceWorker();

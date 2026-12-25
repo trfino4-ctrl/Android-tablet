@@ -1,10 +1,10 @@
-const CACHE_NAME = "apex-lineageos-22-2-shell-v24";
+const CACHE_NAME = "apex-lineageos-22-2-shell-v25";
 const SHELL_FILES = [
   "./",
   "./index.html",
   "./styles.css",
-  "./app.js",
-  "./runtime/qemu-host-worker.js",
+  "./app.js?build=25",
+  "./runtime/qemu-host-worker.js?build=25",
   "./manifest.webmanifest",
   "./runtime/engine-manifest.json",
   "./runtime/guest-image-manifest.json"
@@ -82,5 +82,29 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.method !== "GET") return;
+
+  // Always prefer the published shell over an older offline cache. This prevents
+  // a stale app.js/worker from silently booting with obsolete QEMU arguments.
+  const shellPaths = new Set(["/", "/index.html", "/app.js", "/styles.css", "/runtime/qemu-host-worker.js"]);
+  if (request.mode === "navigate" || shellPaths.has(url.pathname)) {
+    event.respondWith(
+      fetch(request, { cache: "no-store" }).then(async (response) => {
+        if (response.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(request, response.clone());
+        }
+        return response;
+      }).catch(async () => {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        return new Response("APEX shell asset is unavailable while offline.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain" }
+        });
+      })
+    );
+    return;
+  }
+
   event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
 });
