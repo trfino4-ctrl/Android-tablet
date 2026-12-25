@@ -482,7 +482,7 @@ async function showImageInstall() {
   installPanel.hidden = false;
   setStage("image", "bad");
   setStatus("QEMU motoru hazır · LineageOS arşivi gerekli", "Resmi LineageOS sanal makine ZIP dosyası ilk kurulumda bir kez seçilmeli. Sonraki açılışlarda diskler otomatik bulunur.", "bad");
-  installStatus("Otomatik indirme kapalı. ZIP dosyasını indirip butondan seçerek kur.");
+  installStatus("ZIP dosyasını seçip kur.");
 }
 
 async function startGuestFromStorage(guest) {
@@ -506,7 +506,7 @@ async function startGuestFromStorage(guest) {
 
 
 async function autoBoot() {
-  log("APEX kendi boot yöneticisini çalıştırdı.");
+  log("APEX boot yöneticisi başlatıldı; ZIP yalnızca kullanıcı tarafından seçilir.");
   try {
     await ensureServiceWorker();
     log("APEX yerel disk sunucusu aktif.");
@@ -562,8 +562,8 @@ async function autoBoot() {
   const storedGuest = await readLocalGuest(guest);
   if (!storedGuest) {
     showImageInstall();
-    installStatus("Otomatik indirme kapalı. LineageOS ZIP dosyasını indirip yukarıdaki butondan kendin seç.");
-    log("Otomatik imaj indirme devre dışı. Manuel ZIP kurulumu bekleniyor.");
+    installStatus("ZIP dosyasını seçip kur.");
+    log("Otomatik indirme özelliği yok. Manuel ZIP seçimi bekleniyor.");
     return;
   }
   installPanel.hidden = false;
