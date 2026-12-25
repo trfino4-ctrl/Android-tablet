@@ -1,0 +1,50 @@
+name: Start temporary LineageOS 20 build server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-lineage20-arm64:
+    # Select web-lineage13-mobile in the Run workflow branch selector.
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Show temporary server capacity
+        run: |
+          echo "Temporary GitHub-hosted Linux server started."
+          echo "Architecture: $(uname -m)"
+          echo "CPU threads: $(nproc)"
+          echo "Memory:"
+          free -h
+          echo "Disk:"
+          df -h /
+
+      - name: Verify minimum disk before downloading Android sources
+        run: |
+          AVAILABLE_KB="$(df -Pk / | awk 'NR==2 {print $4}')"
+          AVAILABLE_GIB="$((AVAILABLE_KB / 1024 / 1024))"
+          echo "Available disk: ${AVAILABLE_GIB} GiB"
+          if [ "$AVAILABLE_KB" -lt 314572800 ]; then
+            echo "::error::This temporary free runner has only ${AVAILABLE_GIB} GiB free. LineageOS 20 needs at least 300 GiB free for this build. Stopping before source download to avoid a guaranteed failed build."
+            exit 1
+          fi
+
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Build LineageOS 20 ARM64 guest
+        env:
+          BUILD_JOBS: "8"
+          SYNC_JOBS: "8"
+        run: bash scripts/build-lineage20-guest.sh
+
+      - name: Upload guest build outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-lineage20-android13-arm64-guest
+          path: out/lineage20-arm64/*
+          if-no-files-found: error
+          retention-days: 7
