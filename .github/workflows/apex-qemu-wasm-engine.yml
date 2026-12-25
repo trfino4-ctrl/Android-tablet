@@ -39,8 +39,8 @@ jobs:
           content = dockerfile.read_text()
           old = "RUN curl -Ls https://zlib.net/zlib-$ZLIB_VERSION.tar.xz | tar xJC /zlib --strip-components=1"
           new = (
-              'RUN curl -fL https://github.com/madler/zlib/releases/download/v\${ZLIB_VERSION}/'
-              'zlib-\${ZLIB_VERSION}.tar.gz -o /tmp/zlib.tar.gz && '
+              'RUN curl -fL https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/'
+              'zlib-${ZLIB_VERSION}.tar.gz -o /tmp/zlib.tar.gz && '
               'echo "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23  /tmp/zlib.tar.gz" | '
               'sha256sum -c - && tar xzf /tmp/zlib.tar.gz -C /zlib --strip-components=1'
           )
