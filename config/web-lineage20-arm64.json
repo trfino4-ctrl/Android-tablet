@@ -3,7 +3,7 @@
   "display_name": "APEX Web LineageOS 20",
   "android_release": "13",
   "android_api": 33,
-  "lineage_branch": "lineage-20",
+  "lineage_branch": "lineage-20.0",
   "architecture": "arm64-v8a",
   "build": {
     "manifest": "https://github.com/LineageOS/android.git",
