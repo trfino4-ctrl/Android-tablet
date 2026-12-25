@@ -336,7 +336,6 @@ function qemuGuestArguments() {
     "-cpu", "max",
     "-smp", "2",
     "-m", "2048",
-    "-snapshot",
     "-drive", "if=pflash,unit=0,file=/apex/firmware/edk2-aarch64-code.fd,format=raw,readonly=on",
     "-drive", "if=pflash,unit=1,file=/apex/guest/efi_vars.fd,format=raw",
     "-device", "virtio-blk-pci,drive=vda,bootindex=0",
