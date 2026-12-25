@@ -45,6 +45,7 @@ async function smokeTest(moduleUrl) {
   emitLog("QEMU-WASM worker: loading compiled WebAssembly and pthread runtime.");
 
   const module = await factory({
+    mainScriptUrlOrBlob: moduleUrl.href,
     arguments: ["--version"],
     print: (message) => { output.push(String(message)); emitLog(message); },
     printErr: (message) => emitLog("QEMU: " + message),
@@ -103,6 +104,7 @@ async function boot(data) {
   const factory = await createFactory(data.moduleUrl);
   emitLog("QEMU host worker: preparing UEFI and read-only base disks.");
   qemuModule = await factory({
+    mainScriptUrlOrBlob: data.moduleUrl,
     canvas: data.canvas,
     arguments: data.qemuArguments,
     print: (message) => emitLog(message),
