@@ -68,6 +68,14 @@ h2 { margin: 0; font-size: 19px; letter-spacing: -.025em; }
 .check-result[data-state="ok"] { color: var(--cyan); }
 .check-result[data-state="bad"] { color: #ff9a9a; }
 .check-result[data-state="optional"] { color: #ffc77b; }
+.asset-card { margin-top: 14px; }
+.asset-progress { height: 8px; overflow: hidden; margin-top: 16px; border-radius: 999px; background: rgba(255,255,255,.07); }
+.asset-progress span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7be8d6, #76b9ff); transition: width .2s ease; }
+.asset-progress-label { display: flex; justify-content: space-between; gap: 12px; margin: 8px 0 14px; color: #91a0b6; font-size: 10px; }
+.asset-progress-label strong { color: #dce6f3; font-variant-numeric: tabular-nums; }
+#asset-check-button { width: 100%; }
+#asset-status[data-state="ok"] { color: var(--cyan); border-color: rgba(102,224,209,.34); }
+#asset-status[data-state="warn"] { color: #ffc77b; border-color: rgba(255,199,123,.32); }
 .device-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 13px; }
 .device-summary > div { padding: 10px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
 .device-summary span { display: block; color: #8190a6; font-size: 9px; line-height: 1.4; }
