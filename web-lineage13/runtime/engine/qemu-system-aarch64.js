@@ -285,10 +285,6 @@ function initRuntime() {
  if (!Module["noFSInit"] && !FS.init.initialized) FS.init();
  FS.ignorePermissions = false;
  TTY.init();
- PTY.onSignal(signalName => {
-  let signalCode = PTY_signalNameToCode[signalName];
-  _raise(signalCode);
- });
  SOCKFS.root = FS.mount(SOCKFS, {}, null);
  PIPEFS.root = FS.mount(PIPEFS, {}, null);
  callRuntimeCallbacks(__ATINIT__);
@@ -1545,20 +1541,104 @@ var UTF8Decoder = typeof TextDecoder != "undefined" ? new TextDecoder("utf8") : 
  return str;
 };
 
-var PTY_signalNameToCode = {
- SIGINT: 2,
- SIGQUIT: 3,
- SIGTSTP: 20,
- SIGWINCH: 28
+var FS_stdin_getChar_buffer = [];
+
+var lengthBytesUTF8 = str => {
+ var len = 0;
+ for (var i = 0; i < str.length; ++i) {
+  var c = str.charCodeAt(i);
+  if (c <= 127) {
+   len++;
+  } else if (c <= 2047) {
+   len += 2;
+  } else if (c >= 55296 && c <= 57343) {
+   len += 4;
+   ++i;
+  } else {
+   len += 3;
+  }
+ }
+ return len;
 };
 
-var PTY = Module["pty"];
+var stringToUTF8Array = (str, heap, outIdx, maxBytesToWrite) => {
+ outIdx >>>= 0;
+ if (!(maxBytesToWrite > 0)) return 0;
+ var startIdx = outIdx;
+ var endIdx = outIdx + maxBytesToWrite - 1;
+ for (var i = 0; i < str.length; ++i) {
+  var u = str.charCodeAt(i);
+  if (u >= 55296 && u <= 57343) {
+   var u1 = str.charCodeAt(++i);
+   u = 65536 + ((u & 1023) << 10) | (u1 & 1023);
+  }
+  if (u <= 127) {
+   if (outIdx >= endIdx) break;
+   heap[outIdx++ >>> 0] = u;
+  } else if (u <= 2047) {
+   if (outIdx + 1 >= endIdx) break;
+   heap[outIdx++ >>> 0] = 192 | (u >> 6);
+   heap[outIdx++ >>> 0] = 128 | (u & 63);
+  } else if (u <= 65535) {
+   if (outIdx + 2 >= endIdx) break;
+   heap[outIdx++ >>> 0] = 224 | (u >> 12);
+   heap[outIdx++ >>> 0] = 128 | ((u >> 6) & 63);
+   heap[outIdx++ >>> 0] = 128 | (u & 63);
+  } else {
+   if (outIdx + 3 >= endIdx) break;
+   heap[outIdx++ >>> 0] = 240 | (u >> 18);
+   heap[outIdx++ >>> 0] = 128 | ((u >> 12) & 63);
+   heap[outIdx++ >>> 0] = 128 | ((u >> 6) & 63);
+   heap[outIdx++ >>> 0] = 128 | (u & 63);
+  }
+ }
+ heap[outIdx >>> 0] = 0;
+ return outIdx - startIdx;
+};
 
-var PTY_pollTimeout = 0;
+/** @type {function(string, boolean=, number=)} */ function intArrayFromString(stringy, dontAddNull, length) {
+ var len = length > 0 ? length : lengthBytesUTF8(stringy) + 1;
+ var u8array = new Array(len);
+ var numBytesWritten = stringToUTF8Array(stringy, u8array, 0, u8array.length);
+ if (dontAddNull) u8array.length = numBytesWritten;
+ return u8array;
+}
 
-var PTY_askToWaitAgain = timeout => {
- PTY_pollTimeout = timeout;
- throw new FS.ErrnoError(1006);
+var FS_stdin_getChar = () => {
+ if (!FS_stdin_getChar_buffer.length) {
+  var result = null;
+  if (ENVIRONMENT_IS_NODE) {
+   var BUFSIZE = 256;
+   var buf = Buffer.alloc(BUFSIZE);
+   var bytesRead = 0;
+   /** @suppress {missingProperties} */ var fd = process.stdin.fd;
+   try {
+    bytesRead = fs.readSync(fd, buf);
+   } catch (e) {
+    if (e.toString().includes("EOF")) bytesRead = 0; else throw e;
+   }
+   if (bytesRead > 0) {
+    result = buf.slice(0, bytesRead).toString("utf-8");
+   } else {
+    result = null;
+   }
+  } else if (typeof window != "undefined" && typeof window.prompt == "function") {
+   result = window.prompt("Input: ");
+   if (result !== null) {
+    result += "\n";
+   }
+  } else if (typeof readline == "function") {
+   result = readline();
+   if (result !== null) {
+    result += "\n";
+   }
+  }
+  if (!result) {
+   return null;
+  }
+  FS_stdin_getChar_buffer = intArrayFromString(result, true);
+ }
+ return FS_stdin_getChar_buffer.shift();
 };
 
 var TTY = {
@@ -1588,60 +1668,96 @@ var TTY = {
   fsync(stream) {
    stream.tty.ops.fsync(stream.tty);
   },
-  read: (stream, buffer, offset, length) => {
-   let readBytes = PTY.read(length);
-   if (length && !readBytes.length) {
-    PTY_askToWaitAgain(-1);
+  read(stream, buffer, offset, length, pos) {
+   /* ignored */ if (!stream.tty || !stream.tty.ops.get_char) {
+    throw new FS.ErrnoError(60);
    }
-   buffer.set(readBytes, offset);
-   return readBytes.length;
+   var bytesRead = 0;
+   for (var i = 0; i < length; i++) {
+    var result;
+    try {
+     result = stream.tty.ops.get_char(stream.tty);
+    } catch (e) {
+     throw new FS.ErrnoError(29);
+    }
+    if (result === undefined && bytesRead === 0) {
+     throw new FS.ErrnoError(6);
+    }
+    if (result === null || result === undefined) break;
+    bytesRead++;
+    buffer[offset + i] = result;
+   }
+   if (bytesRead) {
+    stream.node.timestamp = Date.now();
+   }
+   return bytesRead;
   },
-  write: (stream, buffer, offset, length) => {
-   if (buffer === HEAP8) {
-    buffer = HEAPU8;
-   } else if (!(buffer instanceof Uint8Array)) {
-    throw new Error(`Unexpected buffer type: ${buffer.constructor.name}`);
+  write(stream, buffer, offset, length, pos) {
+   if (!stream.tty || !stream.tty.ops.put_char) {
+    throw new FS.ErrnoError(60);
    }
-   PTY.write(Array.from(buffer.subarray(offset, offset + length)));
-   return length;
-  },
-  poll: (stream, timeout) => {
-   if (!PTY.readable && timeout) {
-    PTY_askToWaitAgain(timeout);
+   try {
+    for (var i = 0; i < length; i++) {
+     stream.tty.ops.put_char(stream.tty, buffer[offset + i]);
+    }
+   } catch (e) {
+    throw new FS.ErrnoError(29);
    }
-   return (PTY.readable ? 1 : 0) | (PTY.writable ? 4 : 0);
+   if (length) {
+    stream.node.timestamp = Date.now();
+   }
+   return i;
   }
  },
  default_tty_ops: {
-  get_char: () => {},
-  put_char: () => {},
-  fsync: () => {},
-  ioctl_tcgets: () => {
-   const termios = PTY.ioctl("TCGETS");
-   const data = {
-    c_iflag: termios.iflag,
-    c_oflag: termios.oflag,
-    c_cflag: termios.cflag,
-    c_lflag: termios.lflag,
-    c_cc: termios.cc
-   };
-   return data;
+  get_char(tty) {
+   return FS_stdin_getChar();
   },
-  ioctl_tcsets: (_tty, _optional_actions, data) => {
-   PTY.ioctl("TCSETS", {
-    iflag: data.c_iflag,
-    oflag: data.c_oflag,
-    cflag: data.c_cflag,
-    lflag: data.c_lflag,
-    cc: data.c_cc
-   });
+  put_char(tty, val) {
+   if (val === null || val === 10) {
+    out(UTF8ArrayToString(tty.output, 0));
+    tty.output = [];
+   } else {
+    if (val != 0) tty.output.push(val);
+   }
+  },
+  fsync(tty) {
+   if (tty.output && tty.output.length > 0) {
+    out(UTF8ArrayToString(tty.output, 0));
+    tty.output = [];
+   }
+  },
+  ioctl_tcgets(tty) {
+   return {
+    c_iflag: 25856,
+    c_oflag: 5,
+    c_cflag: 191,
+    c_lflag: 35387,
+    c_cc: [ 3, 28, 127, 21, 4, 0, 1, 0, 17, 19, 26, 0, 18, 15, 23, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+   };
+  },
+  ioctl_tcsets(tty, optional_actions, data) {
    return 0;
   },
-  ioctl_tiocgwinsz: () => PTY.ioctl("TIOCGWINSZ").reverse()
+  ioctl_tiocgwinsz(tty) {
+   return [ 24, 80 ];
+  }
  },
  default_tty1_ops: {
-  put_char: () => {},
-  fsync: () => {}
+  put_char(tty, val) {
+   if (val === null || val === 10) {
+    err(UTF8ArrayToString(tty.output, 0));
+    tty.output = [];
+   } else {
+    if (val != 0) tty.output.push(val);
+   }
+  },
+  fsync(tty) {
+   if (tty.output && tty.output.length > 0) {
+    err(UTF8ArrayToString(tty.output, 0));
+    tty.output = [];
+   }
+  }
  }
 };
 
@@ -2042,67 +2158,6 @@ var FS_getMode = (canRead, canWrite) => {
  if (canWrite) mode |= 146;
  return mode;
 };
-
-var lengthBytesUTF8 = str => {
- var len = 0;
- for (var i = 0; i < str.length; ++i) {
-  var c = str.charCodeAt(i);
-  if (c <= 127) {
-   len++;
-  } else if (c <= 2047) {
-   len += 2;
-  } else if (c >= 55296 && c <= 57343) {
-   len += 4;
-   ++i;
-  } else {
-   len += 3;
-  }
- }
- return len;
-};
-
-var stringToUTF8Array = (str, heap, outIdx, maxBytesToWrite) => {
- outIdx >>>= 0;
- if (!(maxBytesToWrite > 0)) return 0;
- var startIdx = outIdx;
- var endIdx = outIdx + maxBytesToWrite - 1;
- for (var i = 0; i < str.length; ++i) {
-  var u = str.charCodeAt(i);
-  if (u >= 55296 && u <= 57343) {
-   var u1 = str.charCodeAt(++i);
-   u = 65536 + ((u & 1023) << 10) | (u1 & 1023);
-  }
-  if (u <= 127) {
-   if (outIdx >= endIdx) break;
-   heap[outIdx++ >>> 0] = u;
-  } else if (u <= 2047) {
-   if (outIdx + 1 >= endIdx) break;
-   heap[outIdx++ >>> 0] = 192 | (u >> 6);
-   heap[outIdx++ >>> 0] = 128 | (u & 63);
-  } else if (u <= 65535) {
-   if (outIdx + 2 >= endIdx) break;
-   heap[outIdx++ >>> 0] = 224 | (u >> 12);
-   heap[outIdx++ >>> 0] = 128 | ((u >> 6) & 63);
-   heap[outIdx++ >>> 0] = 128 | (u & 63);
-  } else {
-   if (outIdx + 3 >= endIdx) break;
-   heap[outIdx++ >>> 0] = 240 | (u >> 18);
-   heap[outIdx++ >>> 0] = 128 | ((u >> 12) & 63);
-   heap[outIdx++ >>> 0] = 128 | ((u >> 6) & 63);
-   heap[outIdx++ >>> 0] = 128 | (u & 63);
-  }
- }
- heap[outIdx >>> 0] = 0;
- return outIdx - startIdx;
-};
-
-/** @type {function(string, boolean=, number=)} */ function intArrayFromString(stringy, dontAddNull, length) {
- var len = length > 0 ? length : lengthBytesUTF8(stringy) + 1;
- var u8array = new Array(len);
- var numBytesWritten = stringToUTF8Array(stringy, u8array, 0, u8array.length);
- if (dontAddNull) u8array.length = numBytesWritten;
- return u8array;
-}
 
 var FS = {
  root: null,
@@ -5622,7 +5677,7 @@ function ___syscall_pipe(fdPtr) {
  }
 }
 
-function xterm_pty_old_poll(fds, nfds, timeout) {
+function ___syscall_poll(fds, nfds, timeout) {
  if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(30, 1, fds, nfds, timeout);
  fds >>>= 0;
  try {
@@ -5650,82 +5705,8 @@ function xterm_pty_old_poll(fds, nfds, timeout) {
  }
 }
 
-var PTY_waitForReadableWithCallback = callback => {
- if (PTY_pollTimeout === 0) {
-  return callback(PTY.readable ? 0 : /* ready */ 2);
- }
- let handlerReadable, handlerSignal, timeoutId;
- new Promise(resolve => {
-  handlerReadable = PTY.onReadable(() => resolve(0));
-  handlerSignal = PTY.onSignal(() => resolve(1));
-  if (PTY_pollTimeout >= 0) {
-   timeoutId = setTimeout(resolve, PTY_pollTimeout, 2);
-  }
- }).then(type => {
-  handlerReadable.dispose();
-  handlerSignal.dispose();
-  clearTimeout(timeoutId);
-  callback(type);
- });
-};
-
-var PTY_waitForReadableWithAtomicImpl = function(atomicIndex) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(31, 0, atomicIndex);
- PTY_waitForReadableWithCallback(type => {
-  Atomics.store(HEAP32, atomicIndex, type);
-  Atomics.notify(HEAP32, atomicIndex);
- });
-};
-
-var PTY_atomicIndex = 0;
-
-var PTY_waitForReadableWithAtomic = callback => {
- if (!PTY_atomicIndex) {
-  PTY_atomicIndex = _malloc(4) >> 2;
- }
- HEAP32[PTY_atomicIndex >>> 0] = -1;
- PTY_waitForReadableWithAtomicImpl(PTY_atomicIndex);
- Atomics.wait(HEAP32, PTY_atomicIndex, -1);
- callback(HEAP32[PTY_atomicIndex >>> 0]);
-};
-
-var PTY_waitForReadable = PTY_waitForReadableWithAtomic;
-
-var PTY_handleSleepWithAtomic = startAsync => {
- let result;
- startAsync(r => result = r);
- return result;
-};
-
-var PTY_handleSleep = PTY_handleSleepWithAtomic;
-
-var PTY_wrapPoll = impl => PTY_handleSleep(wakeUp => {
- let result = impl();
- if (result === -1006) {
-  PTY_waitForReadable(type => {
-   switch (type) {
-   case 0:
-    wakeUp(impl());
-    break;
-
-   case 1:
-    wakeUp(-27);
-    break;
-
-   case 2:
-    wakeUp(0);
-    break;
-   }
-  });
- } else {
-  wakeUp(result);
- }
-});
-
-var ___syscall_poll = (fds, nfds, timeout) => PTY_wrapPoll(() => xterm_pty_old_poll(fds, nfds, timeout));
-
 function ___syscall_readlinkat(dirfd, path, buf, bufsize) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(32, 1, dirfd, path, buf, bufsize);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(31, 1, dirfd, path, buf, bufsize);
  path >>>= 0;
  buf >>>= 0;
  bufsize >>>= 0;
@@ -5746,7 +5727,7 @@ function ___syscall_readlinkat(dirfd, path, buf, bufsize) {
 }
 
 function ___syscall_recvfrom(fd, buf, len, flags, addr, addrlen) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(33, 1, fd, buf, len, flags, addr, addrlen);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(32, 1, fd, buf, len, flags, addr, addrlen);
  buf >>>= 0;
  len >>>= 0;
  addr >>>= 0;
@@ -5767,7 +5748,7 @@ function ___syscall_recvfrom(fd, buf, len, flags, addr, addrlen) {
 }
 
 function ___syscall_recvmsg(fd, message, flags, d1, d2, d3) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(34, 1, fd, message, flags, d1, d2, d3);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(33, 1, fd, message, flags, d1, d2, d3);
  message >>>= 0;
  try {
   var sock = getSocketFromFD(fd);
@@ -5805,7 +5786,7 @@ function ___syscall_recvmsg(fd, message, flags, d1, d2, d3) {
 }
 
 function ___syscall_renameat(olddirfd, oldpath, newdirfd, newpath) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(35, 1, olddirfd, oldpath, newdirfd, newpath);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(34, 1, olddirfd, oldpath, newdirfd, newpath);
  oldpath >>>= 0;
  newpath >>>= 0;
  try {
@@ -5822,7 +5803,7 @@ function ___syscall_renameat(olddirfd, oldpath, newdirfd, newpath) {
 }
 
 function ___syscall_rmdir(path) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(36, 1, path);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(35, 1, path);
  path >>>= 0;
  try {
   path = SYSCALLS.getStr(path);
@@ -5835,7 +5816,7 @@ function ___syscall_rmdir(path) {
 }
 
 function ___syscall_sendmsg(fd, message, flags, d1, d2, d3) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(37, 1, fd, message, flags, d1, d2, d3);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(36, 1, fd, message, flags, d1, d2, d3);
  message >>>= 0;
  d1 >>>= 0;
  d2 >>>= 0;
@@ -5873,7 +5854,7 @@ function ___syscall_sendmsg(fd, message, flags, d1, d2, d3) {
 }
 
 function ___syscall_sendto(fd, message, length, flags, addr, addr_len) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(38, 1, fd, message, length, flags, addr, addr_len);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(37, 1, fd, message, length, flags, addr, addr_len);
  message >>>= 0;
  length >>>= 0;
  addr >>>= 0;
@@ -5892,7 +5873,7 @@ function ___syscall_sendto(fd, message, length, flags, addr, addr_len) {
 }
 
 function ___syscall_socket(domain, type, protocol) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(39, 1, domain, type, protocol);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(38, 1, domain, type, protocol);
  try {
   var sock = SOCKFS.createSocket(domain, type, protocol);
   return sock.stream.fd;
@@ -5903,7 +5884,7 @@ function ___syscall_socket(domain, type, protocol) {
 }
 
 function ___syscall_stat64(path, buf) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(40, 1, path, buf);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(39, 1, path, buf);
  path >>>= 0;
  buf >>>= 0;
  try {
@@ -5916,7 +5897,7 @@ function ___syscall_stat64(path, buf) {
 }
 
 function ___syscall_symlinkat(target, newdirfd, linkpath) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(41, 1, target, newdirfd, linkpath);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(40, 1, target, newdirfd, linkpath);
  target >>>= 0;
  linkpath >>>= 0;
  try {
@@ -5930,7 +5911,7 @@ function ___syscall_symlinkat(target, newdirfd, linkpath) {
 }
 
 function ___syscall_unlinkat(dirfd, path, flags) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(42, 1, dirfd, path, flags);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(41, 1, dirfd, path, flags);
  path >>>= 0;
  try {
   path = SYSCALLS.getStr(path);
@@ -5952,7 +5933,7 @@ function ___syscall_unlinkat(dirfd, path, flags) {
 var readI53FromI64 = ptr => HEAPU32[((ptr) >>> 2) >>> 0] + HEAP32[(((ptr) + (4)) >>> 2) >>> 0] * 4294967296;
 
 function ___syscall_utimensat(dirfd, path, times, flags) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(43, 1, dirfd, path, times, flags);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(42, 1, dirfd, path, times, flags);
  path >>>= 0;
  times >>>= 0;
  try {
@@ -6072,7 +6053,7 @@ function __emscripten_receive_on_main_thread_js(index, callingThread, numCallArg
 }
 
 function __emscripten_runtime_keepalive_clear() {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(44, 1);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(43, 1);
  noExitRuntime = false;
  runtimeKeepaliveCounter = 0;
 }
@@ -6175,7 +6156,7 @@ var __mktime_js = function(tmPtr) {
 };
 
 function __mmap_js(len, prot, flags, fd, offset, allocated, addr) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(45, 1, len, prot, flags, fd, offset, allocated, addr);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(44, 1, len, prot, flags, fd, offset, allocated, addr);
  len >>>= 0;
  offset = bigintToI53Checked(offset);
  allocated >>>= 0;
@@ -6195,7 +6176,7 @@ function __mmap_js(len, prot, flags, fd, offset, allocated, addr) {
 }
 
 function __msync_js(addr, len, prot, flags, fd, offset) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(46, 1, addr, len, prot, flags, fd, offset);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(45, 1, addr, len, prot, flags, fd, offset);
  addr >>>= 0;
  len >>>= 0;
  offset = bigintToI53Checked(offset);
@@ -6210,7 +6191,7 @@ function __msync_js(addr, len, prot, flags, fd, offset) {
 }
 
 function __munmap_js(addr, len, prot, flags, fd, offset) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(47, 1, addr, len, prot, flags, fd, offset);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(46, 1, addr, len, prot, flags, fd, offset);
  addr >>>= 0;
  len >>>= 0;
  offset = bigintToI53Checked(offset);
@@ -6966,7 +6947,7 @@ var EGL = {
 };
 
 function _eglBindAPI(api) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(48, 1, api);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(47, 1, api);
  if (api == 12448) /* EGL_OPENGL_ES_API */ {
   EGL.setErrorCode(12288);
   /* EGL_SUCCESS */ return 1;
@@ -6976,7 +6957,7 @@ function _eglBindAPI(api) {
 }
 
 function _eglChooseConfig(display, attrib_list, configs, config_size, numConfigs) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(49, 1, display, attrib_list, configs, config_size, numConfigs);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(48, 1, display, attrib_list, configs, config_size, numConfigs);
  display >>>= 0;
  attrib_list >>>= 0;
  configs >>>= 0;
@@ -7125,7 +7106,7 @@ var GL = {
 };
 
 function _eglCreateContext(display, config, hmm, contextAttribs) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(50, 1, display, config, hmm, contextAttribs);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(49, 1, display, config, hmm, contextAttribs);
  display >>>= 0;
  config >>>= 0;
  hmm >>>= 0;
@@ -7170,7 +7151,7 @@ function _eglCreateContext(display, config, hmm, contextAttribs) {
 }
 
 function _eglCreateWindowSurface(display, config, win, attrib_list) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(51, 1, display, config, win, attrib_list);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(50, 1, display, config, win, attrib_list);
  display >>>= 0;
  config >>>= 0;
  attrib_list >>>= 0;
@@ -7187,7 +7168,7 @@ function _eglCreateWindowSurface(display, config, win, attrib_list) {
 }
 
 function _eglDestroyContext(display, context) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(52, 1, display, context);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(51, 1, display, context);
  display >>>= 0;
  context >>>= 0;
  if (display != 62e3) {
@@ -7207,7 +7188,7 @@ function _eglDestroyContext(display, context) {
 }
 
 function _eglDestroySurface(display, surface) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(53, 1, display, surface);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(52, 1, display, surface);
  display >>>= 0;
  surface >>>= 0;
  if (display != 62e3) {
@@ -7229,7 +7210,7 @@ function _eglDestroySurface(display, surface) {
 }
 
 function _eglGetConfigAttrib(display, config, attribute, value) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(54, 1, display, config, attribute, value);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(53, 1, display, config, attribute, value);
  display >>>= 0;
  config >>>= 0;
  value >>>= 0;
@@ -7370,7 +7351,7 @@ function _eglGetConfigAttrib(display, config, attribute, value) {
 }
 
 function _eglGetDisplay(nativeDisplayType) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(55, 1, nativeDisplayType);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(54, 1, nativeDisplayType);
  nativeDisplayType >>>= 0;
  EGL.setErrorCode(12288);
  if (nativeDisplayType != 0 && /* EGL_DEFAULT_DISPLAY */ nativeDisplayType != 1) /* see library_xlib.js */ {
@@ -7380,12 +7361,12 @@ function _eglGetDisplay(nativeDisplayType) {
 }
 
 function _eglGetError() {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(56, 1);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(55, 1);
  return EGL.errorCode;
 }
 
 function _eglInitialize(display, majorVersion, minorVersion) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(57, 1, display, majorVersion, minorVersion);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(56, 1, display, majorVersion, minorVersion);
  display >>>= 0;
  majorVersion >>>= 0;
  minorVersion >>>= 0;
@@ -7405,7 +7386,7 @@ function _eglInitialize(display, majorVersion, minorVersion) {
 }
 
 function _eglMakeCurrent(display, draw, read, context) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(58, 1, display, draw, read, context);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(57, 1, display, draw, read, context);
  display >>>= 0;
  draw >>>= 0;
  read >>>= 0;
@@ -7431,7 +7412,7 @@ function _eglMakeCurrent(display, draw, read, context) {
 }
 
 function _eglQueryString(display, name) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(59, 1, display, name);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(58, 1, display, name);
  display >>>= 0;
  if (display != 62e3) {
   EGL.setErrorCode(12296);
@@ -7466,7 +7447,7 @@ function _eglQueryString(display, name) {
 }
 
 function _eglSwapBuffers(dpy, surface) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(60, 1, dpy, surface);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(59, 1, dpy, surface);
  dpy >>>= 0;
  surface >>>= 0;
  if (!EGL.defaultDisplayInitialized) {
@@ -7483,7 +7464,7 @@ function _eglSwapBuffers(dpy, surface) {
 }
 
 function _eglSwapInterval(display, interval) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(61, 1, display, interval);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(60, 1, display, interval);
  display >>>= 0;
  if (display != 62e3) {
   EGL.setErrorCode(12296);
@@ -7495,7 +7476,7 @@ function _eglSwapInterval(display, interval) {
 }
 
 function _eglTerminate(display) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(62, 1, display);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(61, 1, display);
  display >>>= 0;
  if (display != 62e3) {
   EGL.setErrorCode(12296);
@@ -7510,7 +7491,7 @@ function _eglTerminate(display) {
 }
 
 /** @suppress {duplicate } */ function _eglWaitClient() {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(63, 1);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(62, 1);
  EGL.setErrorCode(12288);
  /* EGL_SUCCESS */ return 1;
 }
@@ -7518,7 +7499,7 @@ function _eglTerminate(display) {
 var _eglWaitGL = _eglWaitClient;
 
 function _eglWaitNative(nativeEngineId) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(64, 1, nativeEngineId);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(63, 1, nativeEngineId);
  EGL.setErrorCode(12288);
  /* EGL_SUCCESS */ return 1;
 }
@@ -7725,7 +7706,7 @@ var getCanvasSizeCallingThread = (target, width, height) => {
 };
 
 function getCanvasSizeMainThread(target, width, height) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(66, 1, target, width, height);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(65, 1, target, width, height);
  return getCanvasSizeCallingThread(target, width, height);
 }
 
@@ -7777,7 +7758,7 @@ var setCanvasElementSizeCallingThread = (target, width, height) => {
 };
 
 function setCanvasElementSizeMainThread(target, width, height) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(67, 1, target, width, height);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(66, 1, target, width, height);
  return setCanvasElementSizeCallingThread(target, width, height);
 }
 
@@ -7933,7 +7914,7 @@ var JSEvents_requestFullscreen = (target, strategy) => {
 };
 
 function _emscripten_exit_fullscreen() {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(65, 1);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(64, 1);
  if (!JSEvents.fullscreenEnabled()) return -1;
  JSEvents.removeDeferredCalls(JSEvents_requestFullscreen);
  var d = specialHTMLTargets[1];
@@ -7960,7 +7941,7 @@ var requestPointerLock = target => {
 };
 
 function _emscripten_exit_pointerlock() {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(68, 1);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(67, 1);
  JSEvents.removeDeferredCalls(requestPointerLock);
  if (document.exitPointerLock) {
   document.exitPointerLock();
@@ -8230,12 +8211,12 @@ function _emscripten_fiber_swap(oldFiber, newFiber) {
 _emscripten_fiber_swap.isAsync = true;
 
 function _emscripten_get_device_pixel_ratio() {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(69, 1);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(68, 1);
  return (typeof devicePixelRatio == "number" && devicePixelRatio) || 1;
 }
 
 function _emscripten_get_element_css_size(target, width, height) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(70, 1, target, width, height);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(69, 1, target, width, height);
  target >>>= 0;
  width >>>= 0;
  height >>>= 0;
@@ -8275,7 +8256,7 @@ var fillGamepadEventData = (eventStruct, e) => {
 };
 
 function _emscripten_get_gamepad_status(index, gamepadState) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(71, 1, index, gamepadState);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(70, 1, index, gamepadState);
  gamepadState >>>= 0;
  if (index < 0 || index >= JSEvents.lastGamepadState.length) return -5;
  if (!JSEvents.lastGamepadState[index]) return -7;
@@ -8290,12 +8271,12 @@ function _emscripten_get_heap_max() {
 }
 
 function _emscripten_get_num_gamepads() {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(72, 1);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(71, 1);
  return JSEvents.lastGamepadState.length;
 }
 
 function _emscripten_get_screen_size(width, height) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(73, 1, width, height);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(72, 1, width, height);
  width >>>= 0;
  height >>>= 0;
  HEAP32[((width) >>> 2) >>> 0] = screen.width;
@@ -10128,7 +10109,7 @@ var doRequestFullscreen = (target, strategy) => {
 };
 
 function _emscripten_request_fullscreen_strategy(target, deferUntilInEventHandler, fullscreenStrategy) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(74, 1, target, deferUntilInEventHandler, fullscreenStrategy);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(73, 1, target, deferUntilInEventHandler, fullscreenStrategy);
  target >>>= 0;
  fullscreenStrategy >>>= 0;
  var strategy = {
@@ -10144,7 +10125,7 @@ function _emscripten_request_fullscreen_strategy(target, deferUntilInEventHandle
 }
 
 function _emscripten_request_pointerlock(target, deferUntilInEventHandler) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(75, 1, target, deferUntilInEventHandler);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(74, 1, target, deferUntilInEventHandler);
  target >>>= 0;
  target = findEventTarget(target);
  if (!target) return -4;
@@ -10175,7 +10156,7 @@ function _emscripten_resize_heap(requestedSize) {
 var _emscripten_runtime_keepalive_check = keepRuntimeAlive;
 
 function _emscripten_sample_gamepad_data() {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(76, 1);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(75, 1);
  return (JSEvents.lastGamepadState = (navigator.getGamepads ? navigator.getGamepads() : (navigator.webkitGetGamepads ? navigator.webkitGetGamepads() : null))) ? 0 : -1;
 }
 
@@ -10202,7 +10183,7 @@ var registerBeforeUnloadEventCallback = (target, userData, useCapture, callbackf
 };
 
 function _emscripten_set_beforeunload_callback_on_thread(userData, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(77, 1, userData, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(76, 1, userData, callbackfunc, targetThread);
  userData >>>= 0;
  callbackfunc >>>= 0;
  targetThread >>>= 0;
@@ -10233,7 +10214,7 @@ var registerFocusEventCallback = (target, userData, useCapture, callbackfunc, ev
 };
 
 function _emscripten_set_blur_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(78, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(77, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10242,7 +10223,7 @@ function _emscripten_set_blur_callback_on_thread(target, userData, useCapture, c
 }
 
 function _emscripten_set_element_css_size(target, width, height) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(79, 1, target, width, height);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(78, 1, target, width, height);
  target >>>= 0;
  target = findEventTarget(target);
  if (!target) return -4;
@@ -10252,7 +10233,7 @@ function _emscripten_set_element_css_size(target, width, height) {
 }
 
 function _emscripten_set_focus_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(80, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(79, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10298,7 +10279,7 @@ var registerFullscreenChangeEventCallback = (target, userData, useCapture, callb
 };
 
 function _emscripten_set_fullscreenchange_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(81, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(80, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10330,7 +10311,7 @@ var registerGamepadEventCallback = (target, userData, useCapture, callbackfunc, 
 };
 
 function _emscripten_set_gamepadconnected_callback_on_thread(userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(82, 1, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(81, 1, userData, useCapture, callbackfunc, targetThread);
  userData >>>= 0;
  callbackfunc >>>= 0;
  targetThread >>>= 0;
@@ -10339,7 +10320,7 @@ function _emscripten_set_gamepadconnected_callback_on_thread(userData, useCaptur
 }
 
 function _emscripten_set_gamepaddisconnected_callback_on_thread(userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(83, 1, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(82, 1, userData, useCapture, callbackfunc, targetThread);
  userData >>>= 0;
  callbackfunc >>>= 0;
  targetThread >>>= 0;
@@ -10381,7 +10362,7 @@ var registerKeyEventCallback = (target, userData, useCapture, callbackfunc, even
 };
 
 function _emscripten_set_keydown_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(84, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(83, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10390,7 +10371,7 @@ function _emscripten_set_keydown_callback_on_thread(target, userData, useCapture
 }
 
 function _emscripten_set_keypress_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(85, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(84, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10399,7 +10380,7 @@ function _emscripten_set_keypress_callback_on_thread(target, userData, useCaptur
 }
 
 function _emscripten_set_keyup_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(86, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(85, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10451,7 +10432,7 @@ var registerMouseEventCallback = (target, userData, useCapture, callbackfunc, ev
 };
 
 function _emscripten_set_mousedown_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(87, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(86, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10460,7 +10441,7 @@ function _emscripten_set_mousedown_callback_on_thread(target, userData, useCaptu
 }
 
 function _emscripten_set_mouseenter_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(88, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(87, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10469,7 +10450,7 @@ function _emscripten_set_mouseenter_callback_on_thread(target, userData, useCapt
 }
 
 function _emscripten_set_mouseleave_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(89, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(88, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10478,7 +10459,7 @@ function _emscripten_set_mouseleave_callback_on_thread(target, userData, useCapt
 }
 
 function _emscripten_set_mousemove_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(90, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(89, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10487,7 +10468,7 @@ function _emscripten_set_mousemove_callback_on_thread(target, userData, useCaptu
 }
 
 function _emscripten_set_mouseup_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(91, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(90, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10524,7 +10505,7 @@ var registerPointerlockChangeEventCallback = (target, userData, useCapture, call
 };
 
 /** @suppress {missingProperties} */ function _emscripten_set_pointerlockchange_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(92, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(91, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10575,7 +10556,7 @@ var registerUiEventCallback = (target, userData, useCapture, callbackfunc, event
 };
 
 function _emscripten_set_resize_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(93, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(92, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10645,7 +10626,7 @@ var registerTouchEventCallback = (target, userData, useCapture, callbackfunc, ev
 };
 
 function _emscripten_set_touchcancel_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(94, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(93, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10654,7 +10635,7 @@ function _emscripten_set_touchcancel_callback_on_thread(target, userData, useCap
 }
 
 function _emscripten_set_touchend_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(95, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(94, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10663,7 +10644,7 @@ function _emscripten_set_touchend_callback_on_thread(target, userData, useCaptur
 }
 
 function _emscripten_set_touchmove_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(96, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(95, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10672,7 +10653,7 @@ function _emscripten_set_touchmove_callback_on_thread(target, userData, useCaptu
 }
 
 function _emscripten_set_touchstart_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(97, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(96, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10706,7 +10687,7 @@ var registerVisibilityChangeEventCallback = (target, userData, useCapture, callb
 };
 
 function _emscripten_set_visibilitychange_callback_on_thread(userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(98, 1, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(97, 1, userData, useCapture, callbackfunc, targetThread);
  userData >>>= 0;
  callbackfunc >>>= 0;
  targetThread >>>= 0;
@@ -10740,7 +10721,7 @@ var registerWheelEventCallback = (target, userData, useCapture, callbackfunc, ev
 };
 
 function _emscripten_set_wheel_callback_on_thread(target, userData, useCapture, callbackfunc, targetThread) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(99, 1, target, userData, useCapture, callbackfunc, targetThread);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(98, 1, target, userData, useCapture, callbackfunc, targetThread);
  target >>>= 0;
  userData >>>= 0;
  callbackfunc >>>= 0;
@@ -10755,7 +10736,7 @@ function _emscripten_set_wheel_callback_on_thread(target, userData, useCapture, 
 }
 
 function _emscripten_set_window_title(title) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(100, 1, title);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(99, 1, title);
  title >>>= 0;
  return document.title = UTF8ToString(title);
 }
@@ -10764,9 +10745,7 @@ var _emscripten_sleep = ms => Asyncify.handleSleep(wakeUp => safeSetTimeout(wake
 
 _emscripten_sleep.isAsync = true;
 
-var ENV = {
- TERM: "xterm-256color"
-};
+var ENV = {};
 
 var getExecutableName = () => thisProgram || "./this.program";
 
@@ -10802,7 +10781,7 @@ var stringToAscii = (str, buffer) => {
 };
 
 var _environ_get = function(__environ, environ_buf) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(101, 1, __environ, environ_buf);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(100, 1, __environ, environ_buf);
  __environ >>>= 0;
  environ_buf >>>= 0;
  var bufSize = 0;
@@ -10816,7 +10795,7 @@ var _environ_get = function(__environ, environ_buf) {
 };
 
 var _environ_sizes_get = function(penviron_count, penviron_buf_size) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(102, 1, penviron_count, penviron_buf_size);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(101, 1, penviron_count, penviron_buf_size);
  penviron_count >>>= 0;
  penviron_buf_size >>>= 0;
  var strings = getEnvStrings();
@@ -10828,7 +10807,7 @@ var _environ_sizes_get = function(penviron_count, penviron_buf_size) {
 };
 
 function _fd_close(fd) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(103, 1, fd);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(102, 1, fd);
  try {
   var stream = SYSCALLS.getStreamFromFD(fd);
   FS.close(stream);
@@ -10840,7 +10819,7 @@ function _fd_close(fd) {
 }
 
 function _fd_fdstat_get(fd, pbuf) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(104, 1, fd, pbuf);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(103, 1, fd, pbuf);
  pbuf >>>= 0;
  try {
   var rightsBase = 0;
@@ -10879,7 +10858,7 @@ function _fd_fdstat_get(fd, pbuf) {
 };
 
 function _fd_pread(fd, iov, iovcnt, offset, pnum) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(105, 1, fd, iov, iovcnt, offset, pnum);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(104, 1, fd, iov, iovcnt, offset, pnum);
  iov >>>= 0;
  iovcnt >>>= 0;
  offset = bigintToI53Checked(offset);
@@ -10913,7 +10892,7 @@ function _fd_pread(fd, iov, iovcnt, offset, pnum) {
 };
 
 function _fd_pwrite(fd, iov, iovcnt, offset, pnum) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(106, 1, fd, iov, iovcnt, offset, pnum);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(105, 1, fd, iov, iovcnt, offset, pnum);
  iov >>>= 0;
  iovcnt >>>= 0;
  offset = bigintToI53Checked(offset);
@@ -10930,8 +10909,8 @@ function _fd_pwrite(fd, iov, iovcnt, offset, pnum) {
  }
 }
 
-function xterm_pty_old_fd_read(fd, iov, iovcnt, pnum) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(107, 1, fd, iov, iovcnt, pnum);
+function _fd_read(fd, iov, iovcnt, pnum) {
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(106, 1, fd, iov, iovcnt, pnum);
  iov >>>= 0;
  iovcnt >>>= 0;
  pnum >>>= 0;
@@ -10946,31 +10925,8 @@ function xterm_pty_old_fd_read(fd, iov, iovcnt, pnum) {
  }
 }
 
-var _fd_read = (fd, iov, iovcnt, pnum) => PTY_handleSleep(wakeUp => {
- let result = xterm_pty_old_fd_read(fd, iov, iovcnt, pnum);
- if (result === 1006) {
-  PTY_waitForReadable(type => {
-   switch (type) {
-   case 0:
-    /* ready */ wakeUp(xterm_pty_old_fd_read(fd, iov, iovcnt, pnum));
-    break;
-
-   case 1:
-    wakeUp(27);
-    break;
-
-   case 2:
-    wakeUp(0);
-    break;
-   }
-  });
- } else {
-  wakeUp(result);
- }
-});
-
 function _fd_seek(fd, offset, whence, newOffset) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(108, 1, fd, offset, whence, newOffset);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(107, 1, fd, offset, whence, newOffset);
  offset = bigintToI53Checked(offset);
  newOffset >>>= 0;
  try {
@@ -10987,7 +10943,7 @@ function _fd_seek(fd, offset, whence, newOffset) {
 }
 
 var _fd_sync = function(fd) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(109, 1, fd);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(108, 1, fd);
  try {
   var stream = SYSCALLS.getStreamFromFD(fd);
   return Asyncify.handleSleep(wakeUp => {
@@ -11013,7 +10969,7 @@ var _fd_sync = function(fd) {
 _fd_sync.isAsync = true;
 
 function _fd_write(fd, iov, iovcnt, pnum) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(110, 1, fd, iov, iovcnt, pnum);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(109, 1, fd, iov, iovcnt, pnum);
  iov >>>= 0;
  iovcnt >>>= 0;
  pnum >>>= 0;
@@ -11029,7 +10985,7 @@ function _fd_write(fd, iov, iovcnt, pnum) {
 }
 
 function _getaddrinfo(node, service, hint, out) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(111, 1, node, service, hint, out);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(110, 1, node, service, hint, out);
  node >>>= 0;
  service >>>= 0;
  hint >>>= 0;
@@ -11193,7 +11149,7 @@ var getHostByName = name => {
 };
 
 function _gethostbyname(name) {
- if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(112, 1, name);
+ if (ENVIRONMENT_IS_PTHREAD) return proxyToMainThread(111, 1, name);
  name >>>= 0;
  return getHostByName(UTF8ToString(name));
 }
@@ -11743,7 +11699,7 @@ for (/**@suppress{duplicate}*/ var i = 0; i < 288; ++i) {
  miniTempWebGLIntBuffers[i] = miniTempWebGLIntBuffersStorage.subarray(0, i + 1);
 }
 
-var proxiedFunctionTable = [ _proc_exit, exitOnMainThread, pthreadCreateProxied, ___syscall_accept4, ___syscall_bind, ___syscall_chdir, ___syscall_chmod, ___syscall_connect, ___syscall_dup3, ___syscall_faccessat, ___syscall_fallocate, ___syscall_fchmod, ___syscall_fchownat, ___syscall_fcntl64, ___syscall_fstat64, ___syscall_fstatfs64, ___syscall_statfs64, ___syscall_ftruncate64, ___syscall_getcwd, ___syscall_getdents64, ___syscall_getpeername, ___syscall_getsockname, ___syscall_getsockopt, ___syscall_ioctl, ___syscall_listen, ___syscall_lstat64, ___syscall_mkdirat, ___syscall_newfstatat, ___syscall_openat, ___syscall_pipe, xterm_pty_old_poll, PTY_waitForReadableWithAtomicImpl, ___syscall_readlinkat, ___syscall_recvfrom, ___syscall_recvmsg, ___syscall_renameat, ___syscall_rmdir, ___syscall_sendmsg, ___syscall_sendto, ___syscall_socket, ___syscall_stat64, ___syscall_symlinkat, ___syscall_unlinkat, ___syscall_utimensat, __emscripten_runtime_keepalive_clear, __mmap_js, __msync_js, __munmap_js, _eglBindAPI, _eglChooseConfig, _eglCreateContext, _eglCreateWindowSurface, _eglDestroyContext, _eglDestroySurface, _eglGetConfigAttrib, _eglGetDisplay, _eglGetError, _eglInitialize, _eglMakeCurrent, _eglQueryString, _eglSwapBuffers, _eglSwapInterval, _eglTerminate, _eglWaitClient, _eglWaitNative, _emscripten_exit_fullscreen, getCanvasSizeMainThread, setCanvasElementSizeMainThread, _emscripten_exit_pointerlock, _emscripten_get_device_pixel_ratio, _emscripten_get_element_css_size, _emscripten_get_gamepad_status, _emscripten_get_num_gamepads, _emscripten_get_screen_size, _emscripten_request_fullscreen_strategy, _emscripten_request_pointerlock, _emscripten_sample_gamepad_data, _emscripten_set_beforeunload_callback_on_thread, _emscripten_set_blur_callback_on_thread, _emscripten_set_element_css_size, _emscripten_set_focus_callback_on_thread, _emscripten_set_fullscreenchange_callback_on_thread, _emscripten_set_gamepadconnected_callback_on_thread, _emscripten_set_gamepaddisconnected_callback_on_thread, _emscripten_set_keydown_callback_on_thread, _emscripten_set_keypress_callback_on_thread, _emscripten_set_keyup_callback_on_thread, _emscripten_set_mousedown_callback_on_thread, _emscripten_set_mouseenter_callback_on_thread, _emscripten_set_mouseleave_callback_on_thread, _emscripten_set_mousemove_callback_on_thread, _emscripten_set_mouseup_callback_on_thread, _emscripten_set_pointerlockchange_callback_on_thread, _emscripten_set_resize_callback_on_thread, _emscripten_set_touchcancel_callback_on_thread, _emscripten_set_touchend_callback_on_thread, _emscripten_set_touchmove_callback_on_thread, _emscripten_set_touchstart_callback_on_thread, _emscripten_set_visibilitychange_callback_on_thread, _emscripten_set_wheel_callback_on_thread, _emscripten_set_window_title, _environ_get, _environ_sizes_get, _fd_close, _fd_fdstat_get, _fd_pread, _fd_pwrite, xterm_pty_old_fd_read, _fd_seek, _fd_sync, _fd_write, _getaddrinfo, _gethostbyname ];
+var proxiedFunctionTable = [ _proc_exit, exitOnMainThread, pthreadCreateProxied, ___syscall_accept4, ___syscall_bind, ___syscall_chdir, ___syscall_chmod, ___syscall_connect, ___syscall_dup3, ___syscall_faccessat, ___syscall_fallocate, ___syscall_fchmod, ___syscall_fchownat, ___syscall_fcntl64, ___syscall_fstat64, ___syscall_fstatfs64, ___syscall_statfs64, ___syscall_ftruncate64, ___syscall_getcwd, ___syscall_getdents64, ___syscall_getpeername, ___syscall_getsockname, ___syscall_getsockopt, ___syscall_ioctl, ___syscall_listen, ___syscall_lstat64, ___syscall_mkdirat, ___syscall_newfstatat, ___syscall_openat, ___syscall_pipe, ___syscall_poll, ___syscall_readlinkat, ___syscall_recvfrom, ___syscall_recvmsg, ___syscall_renameat, ___syscall_rmdir, ___syscall_sendmsg, ___syscall_sendto, ___syscall_socket, ___syscall_stat64, ___syscall_symlinkat, ___syscall_unlinkat, ___syscall_utimensat, __emscripten_runtime_keepalive_clear, __mmap_js, __msync_js, __munmap_js, _eglBindAPI, _eglChooseConfig, _eglCreateContext, _eglCreateWindowSurface, _eglDestroyContext, _eglDestroySurface, _eglGetConfigAttrib, _eglGetDisplay, _eglGetError, _eglInitialize, _eglMakeCurrent, _eglQueryString, _eglSwapBuffers, _eglSwapInterval, _eglTerminate, _eglWaitClient, _eglWaitNative, _emscripten_exit_fullscreen, getCanvasSizeMainThread, setCanvasElementSizeMainThread, _emscripten_exit_pointerlock, _emscripten_get_device_pixel_ratio, _emscripten_get_element_css_size, _emscripten_get_gamepad_status, _emscripten_get_num_gamepads, _emscripten_get_screen_size, _emscripten_request_fullscreen_strategy, _emscripten_request_pointerlock, _emscripten_sample_gamepad_data, _emscripten_set_beforeunload_callback_on_thread, _emscripten_set_blur_callback_on_thread, _emscripten_set_element_css_size, _emscripten_set_focus_callback_on_thread, _emscripten_set_fullscreenchange_callback_on_thread, _emscripten_set_gamepadconnected_callback_on_thread, _emscripten_set_gamepaddisconnected_callback_on_thread, _emscripten_set_keydown_callback_on_thread, _emscripten_set_keypress_callback_on_thread, _emscripten_set_keyup_callback_on_thread, _emscripten_set_mousedown_callback_on_thread, _emscripten_set_mouseenter_callback_on_thread, _emscripten_set_mouseleave_callback_on_thread, _emscripten_set_mousemove_callback_on_thread, _emscripten_set_mouseup_callback_on_thread, _emscripten_set_pointerlockchange_callback_on_thread, _emscripten_set_resize_callback_on_thread, _emscripten_set_touchcancel_callback_on_thread, _emscripten_set_touchend_callback_on_thread, _emscripten_set_touchmove_callback_on_thread, _emscripten_set_touchstart_callback_on_thread, _emscripten_set_visibilitychange_callback_on_thread, _emscripten_set_wheel_callback_on_thread, _emscripten_set_window_title, _environ_get, _environ_sizes_get, _fd_close, _fd_fdstat_get, _fd_pread, _fd_pwrite, _fd_read, _fd_seek, _fd_sync, _fd_write, _getaddrinfo, _gethostbyname ];
 
 var wasmImports = {
  /** @export */ __assert_fail: ___assert_fail,
@@ -12094,8 +12050,6 @@ var getTempRet0 = () => (getTempRet0 = wasmExports["getTempRet0"])();
 var setTempRet0 = a0 => (setTempRet0 = wasmExports["setTempRet0"])(a0);
 
 var _main = Module["_main"] = (a0, a1) => (_main = Module["_main"] = wasmExports["__main_argc_argv"])(a0, a1);
-
-var _raise = a0 => (_raise = wasmExports["raise"])(a0);
 
 var _pthread_self = Module["_pthread_self"] = () => (_pthread_self = Module["_pthread_self"] = wasmExports["pthread_self"])();
 
