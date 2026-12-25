@@ -7,9 +7,18 @@
   "sourceUrl": "https://github.com/jqssun/android-lineage-qemu",
   "release": "v2025.10.11",
   "asset": "UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip",
+  "assetUrl": "https://github.com/jqssun/android-lineage-qemu/releases/download/v2025.10.11/UTM-VM-lineage-22.2-20251011-jqssun-virtio_arm64only.zip",
   "assetBytes": 959333126,
-  "status": "candidate_not_integrated",
-  "format": "UTM VM archive containing QEMU guest disks and firmware",
-  "note": "The archive has not yet been extracted, converted, uploaded, or boot-tested in QEMU-WASM.",
-  "qemuArguments": []
+  "assetSha256": "2c25663c63f634f1cc2033ce41b14de87976652c59a1c2a786df9b3dac459f78",
+  "status": "archive_pending_extraction",
+  "format": "UTM VM ZIP containing LineageOS guest disks and EFI variable storage",
+  "expectedArchiveFiles": [
+    "LineageOS_on_*.utm/Data/vda.qcow2",
+    "LineageOS_on_*.utm/Data/vdb.qcow2",
+    "LineageOS_on_*.utm/Data/efi_vars.fd"
+  ],
+  "note": "Upstream documentation confirms the two qcow2 drive names and EFI variables file. The archive is not yet extracted or hosted as browser-readable disk assets. The writable EFI variables disk must be preserved per user session; do not generate a fake one.",
+  "qemuArguments": [],
+  "files": null,
+  "bootVerified": false
 }
