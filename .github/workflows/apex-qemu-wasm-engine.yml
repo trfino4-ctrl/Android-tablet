@@ -53,7 +53,7 @@ jobs:
       - name: Compile AArch64 QEMU for WebAssembly
         run: |
           docker run -d --name apex-qemu-wasm-builder \
-            -v "$GITHUB_WORKSPACE/third_party/qemu-wasm:/qemu:ro" \
+            -v "$GITHUB_WORKSPACE/third_party/qemu-wasm:/qemu" \
             -v "$GITHUB_WORKSPACE:/apex" \
             apex-qemu-wasm-builder
           docker exec \
