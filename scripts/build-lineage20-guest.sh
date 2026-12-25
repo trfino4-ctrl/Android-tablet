@@ -34,15 +34,66 @@ if [ "$AVAILABLE_KB" -lt "$MIN_FREE_KB" ]; then
   exit 6
 fi
 
-if [ ! -d "$SRC/.repo" ]; then
-  mkdir -p "$SRC"
+mkdir -p "$SRC"
+cd "$SRC"
+
+if [ ! -d ".repo" ]; then
   repo init -u https://github.com/LineageOS/android.git \
     -b "$BRANCH" --git-lfs --no-clone-bundle --depth 1 \
     -g default,pdk,-mips
 fi
 
-cd "$SRC"
 repo sync -c --prune --force-sync --fail-fast --retry-fetches=8 -j "$SYNC_JOBS"
+
+if [ ! -f "build/envsetup.sh" ]; then
+  echo "ERROR: build/envsetup.sh is missing after repo sync." >&2
+  echo "Workspace: $PWD" >&2
+  echo "Manifest projects matching build/make:" >&2
+  repo list | grep -E '(^| )build/make
+
+# The LineageOS lineage-20 device tree provides lineage_virtio_arm64only.
+# breakfast triggers the standard roomservice dependency resolution.
+source build/envsetup.sh
+export AB_OTA_UPDATER=false
+breakfast "$TARGET" user
+
+test -f "device/virt/virtio_arm64only/lineage_virtio_arm64only.mk" || {
+  echo "ERROR: LineageOS 20 VirtIO ARM64-only product was not synced." >&2
+  exit 3
+}
+test -f "device/virt/virtio-common/device-common.mk" || {
+  echo "ERROR: LineageOS 20 VirtIO common device tree was not synced." >&2
+  exit 3
+}
+
+m -j"$JOBS" vm-utm-zip otapackage
+
+mapfile -t bundles < <(find "out/target/product/$TARGET" -type f -name 'UTM-VM-*.zip' -print)
+mapfile -t otas < <(find "out/target/product/$TARGET" -maxdepth 1 -type f -name '*ota*.zip' -print)
+[ "${#bundles[@]}" -gt 0 ] || {
+  echo "ERROR: vm-utm-zip completed without a UTM bundle." >&2
+  exit 4
+}
+[ "${#otas[@]}" -gt 0 ] || {
+  echo "ERROR: otapackage completed without an OTA package." >&2
+  exit 5
+}
+
+cp -f "${bundles[@]}" "${otas[@]}" "$OUT/"
+(
+  cd "$OUT"
+  sha256sum ./*.zip > SHA256SUMS
+  find . -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
+)
+echo "LineageOS 20 guest build outputs are staged at: $OUT"
+echo "NOTE: This is a QEMU/UTM ARM64 guest build, not yet the final browser boot image."
+ || true
+  echo "build/ directory contents:" >&2
+  ls -la build 2>&1 || true
+  echo "Manifest build/make entry:" >&2
+  grep -n -A8 -B2 'path="build/make"' .repo/manifests/default.xml 2>&1 || true
+  exit 7
+fi
 
 # The LineageOS lineage-20 device tree provides lineage_virtio_arm64only.
 # breakfast triggers the standard roomservice dependency resolution.
