@@ -1,6 +1,7 @@
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 
@@ -168,6 +169,28 @@ class OfflineStorageTests(unittest.TestCase):
         self.assertIn("was preserved", result.stdout)
         self.assertEqual(image.read_bytes()[:8], before)
         self.assertFalse(self.mke2fs_log.exists())
+
+    def test_real_ext4_userdata_format_has_required_quota_features(self):
+        if not all(shutil.which(name) for name in ["truncate", "mke2fs", "e2fsck", "dumpe2fs"]):
+            self.skipTest("e2fsprogs is not installed")
+        self.install_payload()
+        env = self.env.copy()
+        env["PATH"] = os.environ.get("PATH", "")
+        result = self.run_script("ensure-userdata.sh", env)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+        image = self.install / "data.img"
+        details = subprocess.run(
+            ["dumpe2fs", "-h", str(image)],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+        self.assertEqual(details.returncode, 0, details.stdout)
+        self.assertIn("Filesystem features:", details.stdout)
+        self.assertIn("quota", details.stdout)
+        self.assertIn("project", details.stdout)
 
     def test_creation_requires_confirmed_ps4_storage_mount(self):
         self.install_payload()
