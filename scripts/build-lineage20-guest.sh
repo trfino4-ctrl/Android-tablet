@@ -74,8 +74,14 @@ test -d "$REFIND_ROOT/refind/icons" || {
   echo "ERROR: rEFInd archive has no icons directory." >&2
   exit 13
 }
-REFIND_LICENSE="$(find "$REFIND_ROOT" -maxdepth 1 -type f \\( -iname 'LICENSE.txt' -o -iname 'LICENSE' \\) -print -quit)"
-[ -n "$REFIND_LICENSE" ] || { echo "ERROR: rEFInd license file is missing." >&2; exit 14; }
+if [ -f "$REFIND_ROOT/LICENSE.txt" ]; then
+  REFIND_LICENSE="$REFIND_ROOT/LICENSE.txt"
+elif [ -f "$REFIND_ROOT/LICENSE" ]; then
+  REFIND_LICENSE="$REFIND_ROOT/LICENSE"
+else
+  echo "ERROR: rEFInd license file is missing." >&2
+  exit 14
+fi
 mkdir -p prebuilts/bootmgr/rEFInd
 cp -a "$REFIND_ROOT/refind" prebuilts/bootmgr/rEFInd/
 cp "$REFIND_LICENSE" prebuilts/bootmgr/rEFInd/LICENSE.txt
