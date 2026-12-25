@@ -370,8 +370,8 @@ function qemuGuestArguments(vdaFileName = "vda.qcow2", vdaFormat = "qcow2") {
     "-device", "usb-tablet,bus=usb-bus.0",
     "-device", "usb-mouse,bus=usb-bus.0",
     "-device", "usb-kbd,bus=usb-bus.0",
-    "-device", "virtio-net-pci,netdev=net0",
-    "-netdev", "user,id=net0",
+    // This QEMU-WASM build has no libslirp/user networking backend.
+    // Boot offline until a network-capable engine bundle is built.
     "-device", "virtio-serial",
     "-device", "virtio-rng-pci"
   ];
@@ -456,6 +456,7 @@ async function bootGuest(engine, guest, prepared) {
     setStatus("QEMU Worker mesaj hatası", detail, "bad");
   });
   placeholder.hidden = true;
+  log("QEMU-WASM bu derlemede ağ backend’i içermiyor; LineageOS ağsız başlatılıyor.");
   log("QEMU ayrı Worker içinde başlatılıyor; sanal diskler aralık istekleriyle okunacak.");
 
   await new Promise((resolve, reject) => {
