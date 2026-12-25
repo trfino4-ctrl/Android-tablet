@@ -3790,9 +3790,15 @@ var PThread = {
    }
   };
   worker.onerror = e => {
-   var message = "worker sent an error!";
-   err(`${message} ${e.filename}:${e.lineno}: ${e.message}`);
-   throw e;
+   var details = [];
+   if (e && e.message) details.push("message=" + e.message);
+   if (e && e.type) details.push("type=" + e.type);
+   if (e && e.filename) details.push("file=" + e.filename);
+   if (e && e.lineno) details.push("line=" + e.lineno);
+   if (e && e.colno) details.push("column=" + e.colno);
+   if (e && e.error && e.error.stack) details.push("stack=" + e.error.stack);
+   err("QEMU pthread worker failed: " + (details.join(" | ") || "no browser error details; check worker request/CSP/CORS"));
+   if (e && typeof e.preventDefault === "function") e.preventDefault();
   };
   if (ENVIRONMENT_IS_NODE) {
    worker.on("message", data => worker.onmessage({
