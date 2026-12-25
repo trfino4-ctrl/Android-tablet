@@ -55,7 +55,7 @@ p.write_text(s.replace(old, new, 1))
 PY
 
 # Preserve the original rejection reason from Emscripten pthread workers.
-python3 - "${APEX_OUTPUT_DIR}/qemu-system-aarch64.worker.js" <<'PY'
+python3 - "/build/qemu-system-aarch64.worker.js" <<'PY'
 from pathlib import Path
 import sys
 p = Path(sys.argv[1])
@@ -106,7 +106,7 @@ cp /build/qemu-system-aarch64.worker.js "${APEX_OUTPUT_DIR}/qemu-system-aarch64.
 
 # Emscripten emits an extensionless dynamic import for the pthread module.
 # Static hosts such as Render require the real .js asset path (and MIME type).
-python3 - "${APEX_OUTPUT_DIR}/qemu-system-aarch64.worker.js" <<'PYWORKER'
+python3 - "/build/qemu-system-aarch64.worker.js" <<'PYWORKER'
 from pathlib import Path
 import sys
 p = Path(sys.argv[1])
