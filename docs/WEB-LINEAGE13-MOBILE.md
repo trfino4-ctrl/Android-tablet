@@ -2,77 +2,75 @@
 
 ## Target
 
-The first runnable target is a **real LineageOS 20 / Android 13 system inside Chrome on an Android phone**. It is not a mock Android launcher, a remote video stream, Android TV, or a separately installed APK.
+Run a real LineageOS 20 / Android 13 ARM64 guest in Chrome on an Android phone. This is not a mock launcher, remote video stream, Android TV, or installed APK.
 
-This browser product uses **ARM64** because the phone is ARM64. It is a separate build product from the PS4 target, which remains x86_64. Do not reuse the PS4 x86_64 image for the phone runtime.
+The phone product is ARM64 and is separate from the PS4 x86_64 port.
 
-## Runtime selection
+## Selected browser runtime
 
-The selected implementation base is [WasmDroid](https://github.com/Aditya1404Sal/wasmdroid), pinned at:
+Pinned sources:
+- [WasmDroid](https://github.com/Aditya1404Sal/wasmdroid), commit `fbafdc73edce3e2dd0b4dff326f1ee7b316bd3d9`
+- [Unkernel](https://github.com/Aditya1404Sal/unkernel), branch `wasmdroid/v12`, commit `840b9b3eadbcfba1fc50b5e8294ffa3d03878dac`
 
-- WasmDroid commit: `fbafdc73edce3e2dd0b4dff326f1ee7b316bd3d9`
-- Android runtime submodule: [Aditya1404Sal/unkernel](https://github.com/Aditya1404Sal/unkernel)
-- Unkernel branch: `wasmdroid/v12`
-- Unkernel commit: `840b9b3eadbcfba1fc50b5e8294ffa3d03878dac`
+Execution stack:
+1. Android-enabled Linux kernel compiled to WebAssembly.
+2. ARM64 user-space execution with a JIT translating hot guest instructions to WebAssembly.
+3. Mesa virgl / virglrenderer for OpenGL ES through browser WebGL2.
+4. Web Workers and OPFS-backed persistent storage.
 
-The selected stack is:
-1. An Android-enabled Linux kernel compiled to WebAssembly.
-2. The ARM64 user-space execution layer with a JIT that translates hot guest code to WebAssembly.
-3. Mesa virgl / virglrenderer compiled to WebAssembly, presenting OpenGL ES through the browser's WebGL2 implementation.
-4. Web Workers for guest CPU workers and OPFS for persistent browser-side storage.
+## Verified Android 13 virtual board
 
-This is the strongest directly relevant open-source browser Android runtime found for this project. It is a real Android runtime approach, not a generic x86 PC emulator.
+The previous assumption that the LineageOS ARM64 virtio board starts only at Android 15 was incorrect. The official LineageOS device repositories have Android 13 branches:
 
-## Important version gap
+- Device tree: [android_device_virt_virtio_arm64only](https://github.com/LineageOS/android_device_virt_virtio_arm64only/tree/lineage-20)
+  - branch: `lineage-20`
+  - pinned commit: `cfee69b55d99363ab647671eb5a654ee9f0a1594`
+- Common device tree: [android_device_virt_virtio-common](https://github.com/LineageOS/android_device_virt_virtio-common/tree/lineage-20)
+  - branch: `lineage-20`
+  - pinned commit: `f9203c01a4bbb7336c7ee7dc829ffac88880afec`
 
-The pinned upstream WasmDroid build currently ships **LineageOS 22.2 / 23.2 / 24 (Android 15 / 16 / 17)**. It does **not** ship our required LineageOS 20 / Android 13 image.
+The product makefile is `lineage_virtio_arm64only`; its board is ARM64-only and inherits the VirtIO common device configuration. This provides a real Android 13 guest board, so a custom virtual device tree is not required.
 
-Therefore the upstream is pinned as the engine and browser-runtime base only. Its newer Android images must not be presented as the project's output. The next engineering task is to build an ARM64 LineageOS 20 guest image and boot snapshot compatible with the Android-enabled unkernel interface, then point the mobile page at those exact, checksummed assets.
+## Android 13 guest build
+
+The source build uses the LineageOS manifest branch `lineage-20`, product `virtio_arm64only`, user build type, and attempts to produce:
+- UTM/QEMU VM bundle (`vm-utm-zip`)
+- Recovery-flashable OTA (`otapackage`)
+
+The build workflow is manual and expects a provisioned self-hosted Linux x86_64 runner with a large free disk. Android source builds need substantially more space than standard GitHub-hosted runners provide. No image is called ready until the UTM archive is inspected, hashed, imported into unkernel's Android image builder, and the resulting guest is boot-tested.
+
+## Remaining integration
+
+The pinned Unkernel Android distro currently has version recipes for Android 15, 16 and 17. It does not yet have a validated Android 13 recipe. After building the Android 13 VM bundle:
+1. Inspect its actual archive member names, disk format and partition layout.
+2. Add an Android 13 version recipe and any required Android 13 binary-patch support to a pinned Unkernel fork/overlay.
+3. Build the Android root filesystem and produce a boot snapshot using the same Unkernel kernel.
+4. Verify boot in desktop Chromium, then Android Chrome at 480p.
+5. Enable the Start button only after the guest reaches the real LineageOS launcher.
 
 ## Phone browser requirements
 
-The page checks the runtime prerequisites before enabling any boot action:
+The page checks:
+- WebAssembly and JSPI.
+- WebGL2.
+- Cross-origin isolation and SharedArrayBuffer.
+- OPFS.
+- HTTPS.
 
-- WebAssembly.
-- JSPI support required by the selected runtime.
-- WebGL2 for graphics.
-- Cross-origin isolation and SharedArrayBuffer for shared-memory workers.
-- Origin Private File System (OPFS) for persistent guest storage.
-
-The hosting origin must send:
+Hosting must send:
 - `Cross-Origin-Opener-Policy: same-origin`
 - `Cross-Origin-Embedder-Policy: require-corp`
 
-These headers are supplied in `web-lineage13/_headers` for compatible static hosting. A normal static preview without these headers can show the diagnostics page but may not support the multi-worker runtime.
+The first Android guest and boot snapshot are large. The loader must verify SHA-256, support resumable downloads, check available storage, and request persistent browser storage.
 
-The first system image and boot snapshot are large downloads. The runtime should check available browser storage, request persistent storage where supported, verify SHA-256 for every downloaded asset, and resume partial downloads rather than silently accepting incomplete files.
+## Gaming compatibility
 
-## Gaming compatibility policy
+The initial tier targets ARM64 APKs and split APKs with OpenGL ES via virgl/WebGL2. It does not promise universal compatibility. 32-bit-only games, native Vulkan requirements, hardware-backed DRM, device attestation, anti-cheat and device-specific services need separate support and testing.
 
-The objective is broad ARM64 Android app and game compatibility, not a false promise that every Android game will run.
+## References
 
-The first compatibility gate must check:
-- ARM64 APK / split-APK ABI availability.
-- OpenGL ES feature level and virgl/WebGL2 path.
-- Required Android API level and native libraries.
-- Google Play Services / microG dependencies.
-- DRM, anti-cheat, native Vulkan, and other unsupported device-specific requirements.
-
-The current upstream browser stack documents ARM64 applications and WebGL2 graphics. Games that require 32-bit-only native libraries, unsupported Vulkan extensions, hardware DRM, or privileged device services may not work. Compatibility must be tested per game and device profile.
-
-## First milestone in this branch
-
-- Pin the upstream browser runtime as a submodule.
-- Keep Android 13 / LineageOS 20 as the only target version.
-- Add a mobile-first PWA shell which checks browser capabilities.
-- Keep the boot action disabled until the Android 13 image, boot snapshot, checksums, and smoke test exist.
-- Add CI checks for the web shell and pinned runtime reference.
-
-The diagnostic shell is not itself an Android boot. It deliberately reports the missing Android 13 runtime asset instead of showing a fake LineageOS screen.
-
-## Upstream references
-
-- [WasmDroid source and architecture](https://github.com/Aditya1404Sal/wasmdroid)
-- [WasmDroid browser runtime](https://wasmdroid.dev)
-- [Unkernel source](https://github.com/Aditya1404Sal/unkernel)
-- [LineageOS 20 source branch](https://github.com/LineageOS/android)
+- [WasmDroid](https://github.com/Aditya1404Sal/wasmdroid)
+- [Unkernel](https://github.com/Aditya1404Sal/unkernel)
+- [LineageOS virtio ARM64-only device tree, Android 13 branch](https://github.com/LineageOS/android_device_virt_virtio_arm64only/tree/lineage-20)
+- [LineageOS virtio common device tree, Android 13 branch](https://github.com/LineageOS/android_device_virt_virtio-common/tree/lineage-20)
+- [LineageOS QEMU build guide](https://lineageos.github.io/lineage_wiki/libvirt-qemu.html)
