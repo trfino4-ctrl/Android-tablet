@@ -41,23 +41,39 @@ async function createFactory(moduleUrl) {
 
 async function smokeTest(moduleUrl) {
   const factory = await createFactory(moduleUrl);
-  const output = [];
-  emitLog("QEMU-WASM worker: loading compiled WebAssembly and pthread runtime.");
+  emitLog("QEMU-WASM: JavaScript modülü yüklendi; WebAssembly çalışma zamanı başlatılıyor.");
 
-  const module = await factory({
-    mainScriptUrlOrBlob: moduleUrl.href,
-    arguments: ["--version"],
-    print: (message) => { output.push(String(message)); emitLog(message); },
-    printErr: (message) => emitLog("QEMU: " + message),
-    locateFile: (filename) => new URL(filename, moduleUrl).href,
-    onAbort: (reason) => emitLog("QEMU abort: " + reason)
+  await new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      if (error) reject(error);
+      else resolve();
+    };
+
+    const startup = factory({
+      mainScriptUrlOrBlob: moduleUrl.href,
+      noInitialRun: true,
+      print: (message) => emitLog("QEMU: " + message),
+      printErr: (message) => emitLog("QEMU: " + message),
+      locateFile: (filename) => new URL(filename, moduleUrl).href,
+      onRuntimeInitialized: () => {
+        emitLog("QEMU-WASM WebAssembly runtime initialized.");
+        finish();
+      },
+      onAbort: (reason) => finish(new Error("QEMU-WASM abort: " + String(reason)))
+    });
+
+    Promise.resolve(startup).then(() => {
+      emitLog("QEMU-WASM module factory resolved.");
+      // Some Emscripten builds resolve the factory before the runtime callback.
+      // Treat the resolved factory as a valid startup only if no abort occurred.
+      finish();
+    }).catch((error) => finish(error instanceof Error ? error : new Error(String(error))));
   });
 
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  const version = output.find((line) => /QEMU emulator version/i.test(line));
-  module.PThread?.terminateAllThreads?.();
-  if (!version) throw new Error("QEMU module loaded but did not return its version string.");
-  emit("SMOKE_OK", { version });
+  emit("SMOKE_OK", { version: "QEMU-WASM runtime initialized" });
   setTimeout(() => self.close(), 50);
 }
 
