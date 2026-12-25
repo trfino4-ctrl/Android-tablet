@@ -46,12 +46,19 @@ jobs:
           command -v apt-get
           $SUDO apt-get update
           $SUDO apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache curl flex g++-multilib \
-            gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev \
-            lib32readline-dev lib32z1-dev lz4 libncurses-dev \
-            libsdl1.2-dev libssl-dev libxml2-utils lzop pngcrush rsync \
-            schedtool squashfs-tools unzip x11proto-core-dev xsltproc zip \
-            zlib1g-dev python3 python-is-python3
+            bc bison build-essential ccache curl erofs-utils flex g++-multilib \
+            gcc-multilib git git-lfs gnupg gperf imagemagick kmod \
+            lib32readline-dev lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
+            libncurses-dev libxml2-16 libxml2-utils lz4 lzop pngcrush \
+            protobuf-compiler python3-protobuf rsync schedtool squashfs-tools \
+            unzip x11proto-core-dev xsltproc xxd zip zlib1g-dev \
+            python3 python-is-python3
+          # LineageOS 20 and older need the ncurses5 compatibility runtime
+          # on Ubuntu 23.10+; use the official Ubuntu 23.04 packages.
+          curl -fsSL https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb -o /tmp/libtinfo5.deb
+          curl -fsSL https://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2_amd64.deb -o /tmp/libncurses5.deb
+          $SUDO dpkg -i /tmp/libtinfo5.deb /tmp/libncurses5.deb
+          rm -f /tmp/libtinfo5.deb /tmp/libncurses5.deb
           $SUDO install -d -m 0755 /usr/local/bin
           $SUDO curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
           $SUDO chmod 0755 /usr/local/bin/repo
