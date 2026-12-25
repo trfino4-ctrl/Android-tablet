@@ -27,7 +27,7 @@ seen_launcher=0
 seen_kernel=0
 seen_initramfs=0
 
-while IFS=' ' read -r expected name remainder; do
+while IFS=' ' read -r expected name _; do
     [ -n "${expected:-}" ] || continue
     [ -n "${name:-}" ] || fail "Malformed SHA256SUMS entry."
 
