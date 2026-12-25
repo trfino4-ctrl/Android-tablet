@@ -38,7 +38,7 @@ if (!html.includes('id="probe-button"')) failures.push("The browser diagnostics 
 if (!app.includes("WebAssembly.Suspending") || !app.toLowerCase().includes("webgl2")) failures.push("JSPI/WebGL2 diagnostics are missing.");
 if (!headers.includes("Cross-Origin-Opener-Policy: same-origin") || !headers.includes("Cross-Origin-Embedder-Policy: require-corp")) failures.push("COOP/COEP headers are required for shared-memory workers.");
 if (!buildScript.includes('BRANCH="lineage-20"') || !buildScript.includes('TARGET="virtio_arm64only"')) failures.push("Guest build script target mismatch.");
-if (!workflow.includes("self-hosted, linux, x64, android-build")) failures.push("Large Android source build must use a provisioned self-hosted runner.");
+if (!workflow.includes("runs-on: ubuntu-latest") || !workflow.includes("AVAILABLE_KB") || !workflow.includes("314572800")) failures.push("The temporary GitHub runner must verify at least 300 GiB free disk before downloading Android sources.");
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log("APEX mobile shell and LineageOS 20 Android 13 build-plan checks passed.");
 console.log("Verified target: LineageOS 20 / Android 13 / ARM64 VirtIO.");
