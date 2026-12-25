@@ -1,4 +1,4 @@
-const CACHE_NAME = "apex-lineageos-22-2-shell-v15";
+const CACHE_NAME = "apex-lineageos-22-2-shell-v16";
 const SHELL_FILES = [
   "./",
   "./index.html",
