@@ -9,7 +9,7 @@ const bootMessage = $("#boot-message");
 const placeholder = $("#display-placeholder");
 const canvas = $("#guest-display");
 const installPanel = $("#image-install");
-const IMAGE_ARCHIVE_URL = "https://github.com/trfino4-ctrl/Android-tablet/releases/download/apex-lineageos-22.2-arm64/lineageos-22.2-arm64.zip";
+const IMAGE_ARCHIVE_URL = "https://apex-lineage-cors-proxy.onrender.com/lineageos.zip";
 const IMAGE_ARCHIVE_BYTES = 959333126;
 const installMessage = $("#install-message");
 const stages = ["browser", "engine", "image", "guest"];
@@ -531,7 +531,7 @@ async function downloadAndInstallGuest() {
     const response = await fetch(IMAGE_ARCHIVE_URL, { mode: "cors", cache: "no-store" });
     if (!response.ok) throw new Error("LineageOS indirme sunucusu HTTP " + response.status + " yanıtı verdi.");
     if (!response.body || typeof response.body.getReader !== "function") {
-      throw new Error("Tarayıcı indirme akışını desteklemiyor; ZIP dosyasını bağlantıdan indirip elle seçebilirsin.");
+      throw new Error("İmaj proxy sunucusu indirilebilir bir akış döndürmedi.");
     }
 
     const expected = Number(response.headers.get("content-length")) || IMAGE_ARCHIVE_BYTES;
