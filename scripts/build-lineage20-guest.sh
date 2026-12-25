@@ -61,7 +61,7 @@ trap 'rm -rf "$REFIND_TMP"' EXIT
 curl --fail --location --retry 5 --retry-all-errors \
   "https://downloads.sourceforge.net/project/refind/${REFIND_VERSION}/${REFIND_ARCHIVE}" \
   -o "$REFIND_TMP/$REFIND_ARCHIVE"
-printf '%s  %s\\n' "$REFIND_SHA256" "$REFIND_TMP/$REFIND_ARCHIVE" | sha256sum --check -
+printf '%s  %s\n' "$REFIND_SHA256" "$REFIND_TMP/$REFIND_ARCHIVE" | sha256sum --check -
 unzip -q "$REFIND_TMP/$REFIND_ARCHIVE" -d "$REFIND_TMP/unpacked"
 REFIND_EFI="$(find "$REFIND_TMP/unpacked" -type f -path '*/refind/refind_aa64.efi' -print -quit)"
 [ -n "$REFIND_EFI" ] || { echo "ERROR: rEFInd archive has no refind_aa64.efi." >&2; exit 11; }
