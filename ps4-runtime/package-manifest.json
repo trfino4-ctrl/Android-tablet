@@ -41,13 +41,13 @@
     {
       "path": "apex-tablet.apk",
       "required": true,
-      "status": "ci_build_pending",
+      "status": "ci_built_artifact",
       "description": "APEX Tablet Android launcher"
     },
     {
       "path": "boot/bzImage",
       "required": true,
-      "status": "kernel_ci_available_hardware_unverified",
+      "status": "ci_built_artifact_hardware_unverified",
       "description": "PS4-specific x86_64 Linux kernel matching initramfs and modules"
     },
     {
@@ -68,7 +68,9 @@
     "goldhen_handoff": "not_integrated",
     "openorbis_pkg_build": "not_started",
     "non_tv_lineageos_system_image": "not_available",
-    "physical_ps4_boot_test": "not_performed"
+    "physical_ps4_boot_test": "not_performed",
+    "kernel_build": "passed_github_actions_hardware_unverified",
+    "launcher_apk_build": "passed_github_actions"
   },
   "storage_scripts": {
     "install_payload": "ps4-runtime/storage/install-payload.sh",
