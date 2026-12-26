@@ -78,5 +78,24 @@
     "mount_userdata": "ps4-runtime/storage/mount-userdata.sh",
     "unmount_userdata": "ps4-runtime/storage/unmount-userdata.sh",
     "host_regression_tests": "ps4-runtime/storage/tests/test_offline_storage.py"
+  },
+  "web_port": {
+    "source_branch": "web-lineage13-mobile",
+    "source_project": "web-lineage13",
+    "reusable_parts": [
+      "APEX boot-manager flow",
+      "stage and error reporting",
+      "first-install verification model",
+      "guest display UX requirements"
+    ],
+    "excluded_browser_runtime": [
+      "QEMU-WASM aarch64-softmmu",
+      "AArch64 UEFI firmware",
+      "ARM64 UTM guest image",
+      "OPFS and service-worker disk backend"
+    ],
+    "ps4_runtime": "native PS4 x86_64 kernel/initramfs plus non-TV LineageOS 23.2 / Android 16 system image",
+    "status": "architecture_defined_native_integration_pending",
+    "design_document": "docs/APEX-WEB-TO-PS4-PORT.md"
   }
 }
